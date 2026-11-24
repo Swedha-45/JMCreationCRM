@@ -1,22 +1,32 @@
 @import "tailwindcss";
 
 @theme {
-  --color-background: #0B0F19;
-  --color-surface: #111827;
-  --color-primary: #14B8A6;
-  --color-accent: #6366F1;
-  --color-border: #1F2937;
+  /* New Modern SaaS Palette */
+  --color-background: #0A0F1D;
+  /* Deep Midnight Navy */
+  --color-surface: #121A2F;
+  /* Slightly lighter Navy for cards */
+  --color-primary: #0EA5E9;
+  /* Electric Ocean Blue (Main buttons/active states) */
+  --color-accent: #14B8A6;
+  /* Teal (Secondary highlights) */
+  --color-border: #1E293B;
+  /* Crisp Slate border */
+  --color-text-main: #F8FAFC;
+  /* Off-white */
+  --color-text-muted: #94A3B8;
+  /* Cool Grey */
 }
 
 body {
   background-color: var(--color-background);
-  color: #E2E8F0;
+  color: var(--color-text-main);
   font-family: 'Inter', sans-serif;
   margin: 0;
   padding: 0;
 }
 
-/* Ensure all Lucide icons and SVGs do not shrink, collapse, or overlap in flex containers */
+/* Ensure all Lucide icons and SVGs do not shrink, collapse, or overlap */
 svg,
 svg.lucide {
   display: inline-block;
@@ -28,17 +38,21 @@ svg.lucide {
 input,
 textarea,
 select {
-  background-color: var(--color-surface);
+  background-color: #060B14;
+  /* Very dark inset for inputs */
   border: 1px solid var(--color-border);
   border-radius: 0.5rem;
   padding: 0.75rem 1rem;
-  color: white;
+  color: var(--color-text-main);
+  transition: all 0.2s ease;
 }
 
 input:focus,
 textarea:focus {
   outline: none;
   border-color: var(--color-primary);
+  box-shadow: 0 0 0 2px rgba(14, 165, 233, 0.2);
+  /* Glow effect */
 }
 
 /* Custom Scrollbar */
@@ -51,12 +65,12 @@ textarea:focus {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #1F2937;
+  background: #1E293B;
   border-radius: 10px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #14B8A6;
+  background: #0EA5E9;
 }
 
 /* =========================================
@@ -67,25 +81,25 @@ textarea:focus {
 
   /* Main Calendar Wrapper */
   .fc {
-    --fc-border-color: #1F2937 !important;
-    --fc-page-bg-color: #0B0F19 !important;
-    --fc-neutral-bg-color: #111827 !important;
-    --fc-list-event-hover-bg-color: #1F2937 !important;
-    --fc-today-bg-color: rgba(20, 184, 166, 0.1) !important;
-    --fc-event-text-color: #fff !important;
+    --fc-border-color: #1E293B !important;
+    --fc-page-bg-color: #0A0F1D !important;
+    --fc-neutral-bg-color: #121A2F !important;
+    --fc-list-event-hover-bg-color: #1E293B !important;
+    --fc-today-bg-color: rgba(14, 165, 233, 0.1) !important;
+    --fc-event-text-color: #F8FAFC !important;
 
-    color: #E2E8F0 !important;
+    color: #F8FAFC !important;
     font-family: 'Inter', sans-serif !important;
   }
 
   /* Table Headers & Cells */
   .fc-theme-standard td,
   .fc-theme-standard th {
-    border-color: #1F2937 !important;
+    border-color: #1E293B !important;
   }
 
   .fc .fc-col-header-cell-cushion {
-    color: #9CA3AF !important;
+    color: #94A3B8 !important;
     text-transform: uppercase !important;
     font-size: 0.75rem !important;
     font-weight: 600 !important;
@@ -96,7 +110,7 @@ textarea:focus {
   /* Day Numbers */
   .fc .fc-daygrid-day-number,
   .fc .fc-timegrid-slot-label-cushion {
-    color: #E2E8F0 !important;
+    color: #F8FAFC !important;
     text-decoration: none !important;
     font-size: 0.875rem !important;
     padding: 4px 8px !important;
@@ -104,33 +118,33 @@ textarea:focus {
 
   /* Buttons */
   .fc .fc-button-primary {
-    background-color: #111827 !important;
-    border-color: #1F2937 !important;
-    color: #E2E8F0 !important;
+    background-color: #121A2F !important;
+    border-color: #1E293B !important;
+    color: #F8FAFC !important;
     text-transform: capitalize !important;
     font-weight: 500 !important;
     transition: all 0.2s !important;
   }
 
   .fc .fc-button-primary:hover {
-    background-color: #1F2937 !important;
-    border-color: #374151 !important;
+    background-color: #1E293B !important;
+    border-color: #334155 !important;
   }
 
   .fc .fc-button-active {
-    background-color: #14B8A6 !important;
-    border-color: #14B8A6 !important;
-    color: #fff !important;
+    background-color: #0EA5E9 !important;
+    border-color: #0EA5E9 !important;
+    color: #ffffff !important;
   }
 
   .fc .fc-button-primary:disabled {
-    background-color: #1F2937 !important;
+    background-color: #1E293B !important;
     opacity: 0.5 !important;
   }
 
   /* Toolbar Title */
   .fc .fc-toolbar-title {
-    color: #fff !important;
+    color: #F8FAFC !important;
     font-weight: 700 !important;
   }
 
@@ -146,12 +160,12 @@ textarea:focus {
 
   /* Remove default white background from popover */
   .fc-theme-standard .fc-popover {
-    background-color: #111827 !important;
-    border-color: #1F2937 !important;
+    background-color: #121A2F !important;
+    border-color: #1E293B !important;
   }
 
   .fc-theme-standard .fc-popover-header {
-    background-color: #0B0F19 !important;
-    color: #fff !important;
+    background-color: #0A0F1D !important;
+    color: #F8FAFC !important;
   }
 }

@@ -120,25 +120,138 @@ const getWelcomeEmailTemplate = (name, email, tempPassword, loginUrl) => {
  * @param {string} tempPassword - Temporary password assigned to the account
  * @returns {Promise<Object>} - Nodemailer send result
  */
-const sendWelcomeEmail = async (name, email, tempPassword) => {
-  // Determine frontend URL
-  const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/+$/, '');
-  const loginUrl = `${frontendUrl}/login`;
+/**
+ * Builds configured nodemailer transporter
+ */
+const getTransporter = () => {
+  const cleanPass = (process.env.EMAIL_PASS || '').replace(/\s+/g, '');
 
-  // Create SMTP transporter using nodemailer
+  if (
+    process.env.EMAIL_SERVICE === 'gmail' ||
+    (process.env.EMAIL_USER && process.env.EMAIL_USER.endsWith('@gmail.com'))
+  ) {
+    return nodemailer.createTransport({
+      service: 'gmail',
+      auth: {
+        user: process.env.EMAIL_USER,
+        pass: cleanPass,
+      },
+    });
+  }
+
   const host = process.env.EMAIL_HOST || 'smtp.gmail.com';
   const port = parseInt(process.env.EMAIL_PORT || '587', 10);
   const isSecure = process.env.EMAIL_SECURE === 'true' || port === 465;
 
-  const transporter = nodemailer.createTransport({
-    host: host,
-    port: port,
+  return nodemailer.createTransport({
+    host,
+    port,
     secure: isSecure,
     auth: {
       user: process.env.EMAIL_USER,
-      pass: process.env.EMAIL_PASS,
+      pass: cleanPass,
     },
   });
+};
+
+/**
+ * Generates responsive HTML email template for meeting reminders.
+ */
+const getMeetingReminderTemplate = (attendeeName, event, calendarUrl) => {
+  const meetingDateStr = event.date
+    ? new Date(event.date).toLocaleDateString('en-IN', {
+        weekday: 'long',
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+      })
+    : 'Scheduled Date';
+
+  return `
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Meeting Reminder</title>
+</head>
+<body style="margin: 0; padding: 0; background-color: #f4f6f8; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color: #f4f6f8; padding: 40px 15px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width: 600px; background-color: #ffffff; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06); border: 1px solid #e5e7eb;">
+          <tr>
+            <td style="background-color: #1e3a8a; padding: 32px; text-align: left;">
+              <h1 style="margin: 0; color: #ffffff; font-size: 20px; font-weight: 700;">
+                JM Creations • Meeting Reminder
+              </h1>
+              <p style="margin: 6px 0 0 0; color: #93c5fd; font-size: 14px;">
+                Starting in ${event.reminderMins || 10} minutes
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding: 32px 32px 24px 32px; text-align: left;">
+              <p style="margin: 0 0 16px 0; color: #111827; font-size: 15px; font-weight: 600;">
+                Hello ${attendeeName || 'Team Member'},
+              </p>
+              <p style="margin: 0 0 20px 0; color: #4b5563; font-size: 14px; line-height: 1.5;">
+                This is a quick automated reminder that your scheduled meeting is starting soon.
+              </p>
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; margin-bottom: 24px;">
+                <tr>
+                  <td style="padding: 18px 20px;">
+                    <div style="margin-bottom: 8px; font-size: 14px; color: #1e293b;">
+                      <strong>Topic:</strong> ${event.title}
+                    </div>
+                    <div style="margin-bottom: 8px; font-size: 13px; color: #475569;">
+                      <strong>Date & Time:</strong> ${meetingDateStr} at ${event.time}
+                    </div>
+                    ${
+                      event.description
+                        ? `
+                    <div style="font-size: 13px; color: #475569;">
+                      <strong>Agenda:</strong> ${event.description}
+                    </div>`
+                        : ''
+                    }
+                  </td>
+                </tr>
+              </table>
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin: 20px 0;">
+                <tr>
+                  <td align="center">
+                    <a href="${calendarUrl}" target="_blank" rel="noopener noreferrer" style="display: inline-block; background-color: #14b8a6; color: #ffffff; text-decoration: none; font-size: 14px; font-weight: 600; padding: 12px 28px; border-radius: 8px;">
+                      Open Workspace Calendar
+                    </a>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="background-color: #f9fafb; padding: 16px 32px; border-top: 1px solid #f3f4f6; text-align: center;">
+              <p style="margin: 0; color: #9ca3af; font-size: 11px;">
+                &copy; ${new Date().getFullYear()} JM Creations CRM • Automated Notification Engine
+              </p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>
+  `.trim();
+};
+
+/**
+ * Sends a Welcome / Access Granted email to a newly invited Intern.
+ */
+const sendWelcomeEmail = async (name, email, tempPassword) => {
+  const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/+$/, '');
+  const loginUrl = `${frontendUrl}/login`;
+
+  const transporter = getTransporter();
 
   const htmlContent = getWelcomeEmailTemplate(name, email, tempPassword, loginUrl);
   const textContent = `Welcome to JM Creations CRM\n\nYour workspace access is successfully configured\n\nHello ${name || 'Team Member'},\n\nYou have been granted access to the CRM platform. Below are your account access credentials:\n\nUSERNAME: ${email}\nPASSWORD: ${tempPassword}\n\nAccess Workspace: ${loginUrl}\n\nIf you did not request this, please ignore this email.`;
@@ -155,7 +268,30 @@ const sendWelcomeEmail = async (name, email, tempPassword) => {
   return info;
 };
 
+/**
+ * Sends a Meeting Reminder email to an attendee.
+ */
+const sendMeetingReminderEmail = async (attendee, event) => {
+  const transporter = getTransporter();
+  const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/+$/, '');
+  const calendarUrl = `${frontendUrl}/calendar`;
+
+  const htmlContent = getMeetingReminderTemplate(attendee.name, event, calendarUrl);
+  const textContent = `Meeting Reminder: ${event.title}\n\nTime: ${event.time}\nStarting in ${event.reminderMins || 10} minutes.\nCalendar: ${calendarUrl}`;
+
+  const mailOptions = {
+    from: `"JM Creations CRM" <${process.env.EMAIL_USER || 'no-reply@jmcreation.in'}>`,
+    to: attendee.email,
+    subject: `Reminder: Meeting "${event.title}" starts in ${event.reminderMins || 10} mins`,
+    text: textContent,
+    html: htmlContent,
+  };
+
+  return await transporter.sendMail(mailOptions);
+};
+
 module.exports = {
   sendWelcomeEmail,
+  sendMeetingReminderEmail,
 };
 

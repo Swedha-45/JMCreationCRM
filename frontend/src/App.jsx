@@ -1,5 +1,6 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import { AuthProvider } from './context/AuthContext';
+import { AuthProvider, useAuth } from './context/AuthContext';
+import { SocketProvider } from './context/SocketContext';
 import ProtectedRoute from './components/ProtectedRoute';
 import Layout from './components/Layout';
 
@@ -7,6 +8,9 @@ import Layout from './components/Layout';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import Unauthorized from './pages/Unauthorized';
+
+// Client Dashboard
+import ClientDashboard from './pages/client/ClientDashboard';
 
 // Core Workspace
 import Overview from './pages/core/Overview';
@@ -37,11 +41,21 @@ import ClientPortal from './pages/support/ClientPortal';
 // System
 import MyProfile from './pages/system/MyProfile';
 
+// Smart Root Redirect based on user role
+const RootRedirect = () => {
+  const { user } = useAuth();
+  if (user?.role === 'client') {
+    return <Navigate to="/my-portal" replace />;
+  }
+  return <Navigate to="/overview" replace />;
+};
+
 function App() {
   return (
     <AuthProvider>
-      <BrowserRouter>
-        <Routes>
+      <SocketProvider>
+        <BrowserRouter>
+          <Routes>
           {/* Public Routes */}
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
@@ -50,39 +64,48 @@ function App() {
           {/* Protected Area: Enforces authentication before mounting Layout and Sidebar */}
           <Route element={<ProtectedRoute />}>
             <Route element={<Layout />}>
-              {/* Director & Intern Routes */}
-              <Route element={<ProtectedRoute allowedRoles={['director', 'intern']} />}>
+              {/* Project Tracking / Client Portal Route (Accessible by Client and Director) */}
+              <Route path="/my-portal" element={<ProtectedRoute allowedRoles={['client', 'director']}><ClientDashboard /></ProtectedRoute>} />
+
+              {/* Shared Communication & Profile (Accessible by Director, Employee, Intern & Client) */}
+              <Route element={<ProtectedRoute allowedRoles={['director', 'employee', 'intern', 'client']} />}>
+                <Route path="/messaging" element={<Messaging />} />
+                <Route path="/profile" element={<MyProfile />} />
+              </Route>
+
+              {/* Director, Employee & Intern Routes */}
+              <Route element={<ProtectedRoute allowedRoles={['director', 'employee', 'intern']} />}>
                 <Route path="/overview" element={<Overview />} />
                 <Route path="/inbox" element={<InboxAlerts />} />
                 <Route path="/todo" element={<PersonalTodo />} />
-                <Route path="/messaging" element={<Messaging />} />
                 <Route path="/calendar" element={<Calendar />} />
                 <Route path="/projects" element={<ProjectProgress />} />
-                <Route path="/profile" element={<MyProfile />} />
+                <Route path="/video" element={<VideoMeetings />} />
+                <Route path="/video/:roomCode" element={<VideoMeetings />} />
+                <Route path="/tickets" element={<Tickets />} />
               </Route>
 
               {/* Director ONLY Routes */}
               <Route element={<ProtectedRoute allowedRoles={['director']} />}>
                 <Route path="/analytics" element={<Analytics />} />
                 <Route path="/calls" element={<Calls />} />
-                <Route path="/video" element={<VideoMeetings />} />
                 <Route path="/attendance" element={<Attendance />} />
                 <Route path="/hr" element={<HRDirectory />} />
                 <Route path="/internships" element={<InternshipHub />} />
-                <Route path="/tickets" element={<Tickets />} />
                 <Route path="/contracts" element={<Contracts />} />
                 <Route path="/client-portal" element={<ClientPortal />} />
               </Route>
 
               {/* Default Redirect */}
-              <Route path="/" element={<Navigate to="/overview" replace />} />
+              <Route path="/" element={<RootRedirect />} />
             </Route>
           </Route>
 
           {/* Catch-all Fallback */}
-          <Route path="*" element={<Navigate to="/overview" replace />} />
+          <Route path="*" element={<RootRedirect />} />
         </Routes>
       </BrowserRouter>
+      </SocketProvider>
     </AuthProvider>
   );
 }

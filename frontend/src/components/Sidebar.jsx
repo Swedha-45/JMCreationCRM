@@ -3,14 +3,20 @@ import { useAuth } from '../context/AuthContext';
 import {
   LayoutDashboard, MessageSquare, Inbox, CheckSquare, BarChart3,
   Calendar, Phone, Video, Clock, Users, Briefcase, Kanban,
-  Ticket, FileText, UserCircle, LogOut, Star, ChevronDown
+  Ticket, FileText, UserCircle, LogOut, Star, ChevronDown, Layers
 } from 'lucide-react';
 
 const Sidebar = () => {
   const { user, logout } = useAuth();
 
-  // The exact structure from your screenshot
+  // Menu structure with strict role-based isolation
   const menuItems = [
+    // 0. CLIENT EXCLUSIVE WORKSPACE (Only visible when role === 'client')
+    { group: 'CLIENT WORKSPACE', roles: ['client'] },
+    { name: 'My Portal', path: '/my-portal', icon: <LayoutDashboard size={18} />, roles: ['client'] },
+    { name: 'Messaging Hub', path: '/messaging', icon: <MessageSquare size={18} />, roles: ['client'] },
+    { name: 'My Profile', path: '/profile', icon: <UserCircle size={18} />, roles: ['client'] },
+
     // 1. TOP PRIORITY: TEAM & HUMAN RESOURCES
     { group: 'TEAM & HUMAN RESOURCES', roles: ['director'] },
     { name: 'Attendance & Time', path: '/attendance', icon: <Clock size={18} />, roles: ['director'] },
@@ -18,32 +24,33 @@ const Sidebar = () => {
     { name: 'Internship Hub', path: '/internships', icon: <Briefcase size={18} />, roles: ['director'] },
 
     // 2. TOP PRIORITY: CLIENT SUPPORT & FINANCE
-    { group: 'CLIENT SUPPORT & FINANCE', roles: ['director'] },
+    { group: 'CLIENT SUPPORT & FINANCE', roles: ['director', 'employee', 'intern'] },
     { name: 'Client Portal', path: '/client-portal', icon: <Users size={18} />, roles: ['director'] },
-    { name: 'Support Tickets', path: '/tickets', icon: <Ticket size={18} />, roles: ['director'] },
+    { name: 'Project Tracking', path: '/my-portal', icon: <Layers size={18} />, roles: ['director'] },
+    { name: 'Support Tickets', path: '/tickets', icon: <Ticket size={18} />, roles: ['director', 'employee', 'intern'] },
     { name: 'Contracts & E-Sign', path: '/contracts', icon: <FileText size={18} />, roles: ['director'] },
 
     // 3. CORE WORKSPACE
-    { group: 'CORE WORKSPACE', roles: ['director', 'intern'] },
-    { name: 'Overview', path: '/overview', icon: <LayoutDashboard size={18} />, roles: ['director', 'intern'] },
-    { name: 'Inbox & Alerts', path: '/inbox', icon: <Inbox size={18} />, roles: ['director', 'intern'] },
-    { name: 'Personal ToDo', path: '/todo', icon: <CheckSquare size={18} />, roles: ['director', 'intern'] },
+    { group: 'CORE WORKSPACE', roles: ['director', 'employee', 'intern'] },
+    { name: 'Overview', path: '/overview', icon: <LayoutDashboard size={18} />, roles: ['director', 'employee', 'intern'] },
+    { name: 'Inbox & Alerts', path: '/inbox', icon: <Inbox size={18} />, roles: ['director', 'employee', 'intern'] },
+    { name: 'Personal ToDo', path: '/todo', icon: <CheckSquare size={18} />, roles: ['director', 'employee', 'intern'] },
     { name: 'Analytics Console', path: '/analytics', icon: <BarChart3 size={18} />, roles: ['director'] },
 
     // 4. COMMUNICATION HUB
-    { group: 'COMMUNICATION HUB', roles: ['director', 'intern'] },
-    { name: 'Workspace Calendar', path: '/calendar', icon: <Calendar size={18} />, roles: ['director', 'intern'] },
-    { name: 'Messaging Hub', path: '/messaging', icon: <MessageSquare size={18} />, roles: ['director', 'intern'] },
+    { group: 'COMMUNICATION HUB', roles: ['director', 'employee', 'intern'] },
+    { name: 'Workspace Calendar', path: '/calendar', icon: <Calendar size={18} />, roles: ['director', 'employee', 'intern'] },
+    { name: 'Messaging Hub', path: '/messaging', icon: <MessageSquare size={18} />, roles: ['director', 'employee', 'intern', 'client'] },
     { name: 'Outbound Calls', path: '/calls', icon: <Phone size={18} />, roles: ['director'] },
-    { name: 'Video Meetings', path: '/video', icon: <Video size={18} />, roles: ['director'] },
+    { name: 'Video Meetings', path: '/video', icon: <Video size={18} />, roles: ['director', 'employee', 'intern'] },
 
     // 5. PROJECTS & OPERATIONS (Sprint Kanban removed)
-    { group: 'PROJECTS & OPERATIONS', roles: ['director', 'intern'] },
-    { name: 'Project Progress', path: '/projects', icon: <LayoutDashboard size={18} />, roles: ['director', 'intern'] },
+    { group: 'PROJECTS & OPERATIONS', roles: ['director', 'employee', 'intern'] },
+    { name: 'Project Progress', path: '/projects', icon: <LayoutDashboard size={18} />, roles: ['director', 'employee', 'intern'] },
 
     // 6. SYSTEM
-    { group: 'SYSTEM & ADMINISTRATION', roles: ['director', 'intern'] },
-    { name: 'My Profile', path: '/profile', icon: <UserCircle size={18} />, roles: ['director', 'intern'] },
+    { group: 'SYSTEM & ADMINISTRATION', roles: ['director', 'employee', 'intern'] },
+    { name: 'My Profile', path: '/profile', icon: <UserCircle size={18} />, roles: ['director', 'employee', 'intern', 'client'] },
   ];
 
   return (
@@ -51,7 +58,7 @@ const Sidebar = () => {
       {/* Logo */}
       <div className="h-16 flex items-center px-6 border-b border-border shrink-0">
         <h1 className="text-lg font-bold text-primary tracking-wider flex items-center gap-2">
-          <Star size={18} className="text-accent shrink-0" fill="currentColor" /> JM CREATIONS
+          JM CREATIONS
         </h1>
       </div>
 

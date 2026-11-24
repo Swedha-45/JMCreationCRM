@@ -88,8 +88,8 @@ const MyProfile = () => {
             </div>
             <div>
               <p className="text-white font-medium">{user?.email}</p>
-              <span className="px-2 py-1 bg-indigo-500/10 text-indigo-400 rounded text-xs uppercase font-bold mt-1 inline-block">
-                {user?.role}
+              <span className="px-2.5 py-1 bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 rounded-lg text-xs font-semibold mt-1 inline-block">
+                {user?.role ? user.role.charAt(0).toUpperCase() + user.role.slice(1).toLowerCase() : 'User'}
               </span>
             </div>
           </div>

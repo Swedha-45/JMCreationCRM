@@ -1,7 +1,7 @@
 const User = require('../models/User');
 const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
-const { sendWelcomeEmail } = require('../utils/sendEmail'); // Import Antigravity's tool
+const { sendWelcomeEmail } = require('../utils/sendEmail');
 
 // @desc    Get all users (for dropdowns and HR directory)
 // @route   GET /api/users
@@ -17,16 +17,11 @@ exports.getUsers = async (req, res) => {
   }
 };
 
-// @desc    Invite an Intern or Client
+// @desc    Invite a User (Intern, Employee, Client, or Director)
 // @route   POST /api/users/invite
 exports.inviteUser = async (req, res) => {
   try {
     const { name, email, role } = req.body;
-
-    // 1. Validation
-    if (role === 'director') {
-      return res.status(400).json({ success: false, message: 'Cannot invite another Director' });
-    }
 
     let user = await User.findOne({ email });
     if (user) {
@@ -45,21 +40,21 @@ exports.inviteUser = async (req, res) => {
       name,
       email,
       password: hashedPassword,
-      role,
+      role: role || 'intern',
     });
 
-    // 5. Send the Welcome Email using Antigravity's template
+    // 5. Send the Welcome Email using Gmail SMTP
     let emailFailed = false;
     let emailErrorMessage = '';
     try {
       await sendWelcomeEmail(name, email, tempPassword);
-      console.log(`✅ Welcome email successfully sent to ${email}`);
+      console.log(`✅ Welcome email successfully sent via Gmail to ${email}`);
     } catch (emailError) {
       emailFailed = true;
       emailErrorMessage = emailError.message;
       // We log the error, but we DO NOT crash the request. 
       // The user was created successfully, which is the most important part.
-      console.error(`❌ Failed to send email to ${email}:`, emailError.message);
+      console.error(`❌ Failed to send email via Gmail to ${email}:`, emailError.message);
     }
 
     // 6. Send response back to React
@@ -67,7 +62,7 @@ exports.inviteUser = async (req, res) => {
       success: true,
       emailFailed,
       message: emailFailed
-        ? `Account created! Email dispatch failed (SMTP error: ${emailErrorMessage}), but here are the manual credentials to share:`
+        ? `Account created! Email dispatch failed (${emailErrorMessage}), but here are the manual credentials to share:`
         : 'User created successfully.',
       credentials: { email: user.email, tempPassword } // We send this back just in case the email fails, the Director can still copy it
     });
@@ -98,6 +93,39 @@ exports.deleteUser = async (req, res) => {
     res.status(500).json({ success: false, message: error.message });
   }
 };
+
+// @desc    Reset a user's password (Director only)
+// @route   PUT /api/users/:id/reset-password
+exports.resetUserPassword = async (req, res) => {
+  try {
+    if (req.user.role !== 'director') {
+      return res.status(403).json({ success: false, message: 'Access denied: Only Directors can reset passwords' });
+    }
+
+    const user = await User.findById(req.params.id);
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'User not found' });
+    }
+
+    // Generate random temporary password (e.g. Jm-a4f2b1!)
+    const newPassword = `Jm-${crypto.randomBytes(3).toString('hex')}!`;
+    const salt = await bcrypt.genSalt(10);
+    const hashedPassword = await bcrypt.hash(newPassword, salt);
+
+    user.password = hashedPassword;
+    await user.save();
+
+    res.status(200).json({
+      success: true,
+      message: 'Password reset successfully',
+      newPassword,
+      user: { _id: user._id, name: user.name, email: user.email, role: user.role },
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
 // Re-export profile management from authController for compatibility
 const { updateProfile, changePassword } = require('./authController');
 exports.updateProfile = updateProfile;

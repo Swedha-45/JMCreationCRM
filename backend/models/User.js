@@ -19,8 +19,14 @@ const userSchema = new mongoose.Schema({
   },
   role: {
     type: String,
-    enum: ['director', 'intern', 'client'],
+    enum: ['director', 'employee', 'intern', 'client'],
     default: 'intern', // Default role if not specified
+  },
+  phone: {
+    type: String,
+  },
+  whatsappNumber: {
+    type: String,
   },
 }, { timestamps: true });
 

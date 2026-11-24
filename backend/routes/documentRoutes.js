@@ -12,6 +12,7 @@ router.use(protect);
 router.post('/generate', generateAndSaveDocument);
 router.get('/client/:clientId', getClientDocuments);
 router.get('/:id/pdf', viewDocumentPDF);
+router.get('/:id/view', viewDocumentPDF);
 router.delete('/:id', deleteDocument);
 
 module.exports = router;
