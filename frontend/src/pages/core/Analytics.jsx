@@ -1,5 +1,7 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
+import { motion, useReducedMotion } from 'framer-motion';
 import api from '../../api/axios';
+import { LIQUID_EASE } from '../../utils/motion';
 import {
   IndianRupee,
   Clock,
@@ -10,6 +12,8 @@ import {
   Briefcase,
   Users,
   Activity,
+  Rocket,
+  Award,
 } from 'lucide-react';
 import {
   BarChart,
@@ -26,8 +30,10 @@ import {
 } from 'recharts';
 
 const Analytics = () => {
+  const shouldReduceMotion = useReducedMotion();
   const [clients, setClients] = useState([]);
   const [tasks, setTasks] = useState([]);
+  const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -39,18 +45,22 @@ const Analytics = () => {
     setLoading(true);
     setError('');
     try {
-      const [clientsRes, tasksRes] = await Promise.all([
+      const [clientsRes, tasksRes, projectsRes] = await Promise.all([
         api.get('/clients'),
         api.get('/tasks'),
+        api.get('/projects').catch(() => ({ data: { data: [] } })),
       ]);
 
       const clientsList =
         clientsRes.data?.data || (Array.isArray(clientsRes.data) ? clientsRes.data : []);
       const tasksList =
         tasksRes.data?.data || (Array.isArray(tasksRes.data) ? tasksRes.data : []);
+      const projectsList =
+        projectsRes.data?.data || (Array.isArray(projectsRes.data) ? projectsRes.data : []);
 
       setClients(clientsList);
       setTasks(tasksList);
+      setProjects(projectsList);
     } catch (err) {
       setError(
         err.response?.data?.message || 'Failed to fetch analytics console data. Please try again.'
@@ -123,9 +133,9 @@ const Analytics = () => {
   });
 
   const taskStatusData = [
-    { name: 'To Do', value: statusCounts.todo, color: '#6366F1' },
-    { name: 'In Progress', value: statusCounts['in-progress'], color: '#14B8A6' },
-    { name: 'Completed', value: statusCounts.completed, color: '#10B981' },
+    { name: 'To Do', value: statusCounts.todo, color: '#3F3381' },
+    { name: 'In Progress', value: statusCounts['in-progress'], color: '#91D2F4' },
+    { name: 'Completed', value: statusCounts.completed, color: '#CBA2EA' },
   ];
 
   // Helper for Status Pill in Table (Green for Active, Gray for Completed)
@@ -142,8 +152,61 @@ const Analytics = () => {
     (client) => Array.isArray(client.services) && client.services.length > 0
   );
 
+  // 4. Project Delivery Metrics & Team Performance Ranking
+  const projectsInDeployment = useMemo(
+    () => projects.filter((p) => p.stage === 'Deployment').length,
+    [projects]
+  );
+
+  const projectsCompletedCount = useMemo(
+    () => projects.filter((p) => p.stage === 'Completed').length,
+    [projects]
+  );
+
+  const teamPerformanceData = useMemo(() => {
+    const perfMap = {};
+
+    projects.forEach((project) => {
+      const team = Array.isArray(project.assignedTeam) ? project.assignedTeam : [];
+      const isDelivered =
+        project.stage === 'Deployment' || project.stage === 'Completed';
+
+      team.forEach((member) => {
+        const memberId = member?._id || member?.id || member?.name;
+        if (!memberId) return;
+
+        if (!perfMap[memberId]) {
+          perfMap[memberId] = {
+            name: member.name || 'Team Member',
+            role: member.role || 'member',
+            totalProjects: 0,
+            deliveredProjects: 0,
+          };
+        }
+
+        perfMap[memberId].totalProjects += 1;
+        if (isDelivered) {
+          perfMap[memberId].deliveredProjects += 1;
+        }
+      });
+    });
+
+    // Rank employees by number of completed/deployed projects (tie-break by total projects)
+    return Object.values(perfMap).sort((a, b) => {
+      if (b.deliveredProjects !== a.deliveredProjects) {
+        return b.deliveredProjects - a.deliveredProjects;
+      }
+      return b.totalProjects - a.totalProjects;
+    });
+  }, [projects]);
+
   return (
-    <div className="max-w-7xl mx-auto space-y-8 text-white">
+    <motion.div
+      initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 16 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.4, ease: LIQUID_EASE }}
+      className="max-w-7xl mx-auto space-y-8 text-white"
+    >
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
@@ -206,7 +269,7 @@ const Analytics = () => {
       ) : (
         <>
           {/* 2. Top Section (Stat Cards) */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-5">
             {/* Total Revenue */}
             <div className="bg-surface border border-border rounded-xl p-6 hover:border-primary/40 transition-colors">
               <div className="flex items-center justify-between mb-4">
@@ -235,6 +298,22 @@ const Analytics = () => {
               <p className="text-xs text-gray-500 mt-2">Outstanding receivables</p>
             </div>
 
+            {/* Projects in Deployment */}
+            <div className="bg-surface border border-border rounded-xl p-6 hover:border-primary/40 transition-colors">
+              <div className="flex items-center justify-between mb-4">
+                <span className="text-gray-400 text-sm font-medium">Projects in Deployment</span>
+                <div className="p-3 bg-primary/10 rounded-lg text-primary">
+                  <Rocket size={22} />
+                </div>
+              </div>
+              <p className="text-3xl font-bold text-white tracking-tight">
+                {projectsInDeployment}
+              </p>
+              <p className="text-xs text-gray-500 mt-2">
+                {projectsCompletedCount} completed • {projects.length} total projects
+              </p>
+            </div>
+
             {/* Total Tasks */}
             <div className="bg-surface border border-border rounded-xl p-6 hover:border-primary/40 transition-colors">
               <div className="flex items-center justify-between mb-4">
@@ -258,6 +337,123 @@ const Analytics = () => {
               <p className="text-3xl font-bold text-white tracking-tight">{overdueTasks}</p>
               <p className="text-xs text-gray-500 mt-2">Past deadline & incomplete</p>
             </div>
+          </div>
+
+          {/* 3. Team Performance (Project Delivery Bar Chart & Ranking) */}
+          <div className="bg-surface border border-border rounded-xl p-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-6">
+              <div>
+                <h3 className="text-lg font-bold text-white flex items-center gap-2">
+                  <Award size={20} className="text-primary" />
+                  Team Performance
+                </h3>
+                <p className="text-xs text-gray-400 mt-0.5">
+                  Employees ranked by projects delivered (Deployment & Completed stages) vs. total assigned projects
+                </p>
+              </div>
+              <span className="text-xs font-medium px-3 py-1 rounded-full bg-primary/10 text-primary border border-primary/30 self-start sm:self-auto">
+                {projects.length} Tracked Projects
+              </span>
+            </div>
+
+            {teamPerformanceData.length === 0 ? (
+              <div className="h-60 flex items-center justify-center text-gray-500 text-sm">
+                No project team assignment data available yet. Create projects in Project Tracking to view employee performance rankings.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+                <div className="lg:col-span-2 h-72 w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart
+                      data={teamPerformanceData}
+                      margin={{ top: 10, right: 10, left: -20, bottom: 25 }}
+                    >
+                      <CartesianGrid strokeDasharray="3 3" stroke="#1F2937" vertical={false} />
+                      <XAxis
+                        dataKey="name"
+                        stroke="#9CA3AF"
+                        tick={{ fill: '#9CA3AF', fontSize: 12 }}
+                        interval={0}
+                        angle={-15}
+                        textAnchor="end"
+                      />
+                      <YAxis
+                        stroke="#9CA3AF"
+                        allowDecimals={false}
+                        tick={{ fill: '#9CA3AF', fontSize: 12 }}
+                      />
+                      <Tooltip
+                        contentStyle={{
+                          backgroundColor: '#0A1C3D',
+                          border: '1px solid #1C3159',
+                          borderRadius: '0.75rem',
+                          color: '#fff',
+                        }}
+                        cursor={{ fill: 'rgba(145, 210, 244, 0.08)' }}
+                      />
+                      <Legend
+                        wrapperStyle={{ fontSize: '12px', paddingTop: '8px' }}
+                      />
+                      <Bar
+                        dataKey="deliveredProjects"
+                        name="Deployed / Completed"
+                        fill="#2868C6"
+                        radius={[6, 6, 0, 0]}
+                        barSize={26}
+                      />
+                      <Bar
+                        dataKey="totalProjects"
+                        name="Total Assigned"
+                        fill="#CBA2EA"
+                        radius={[6, 6, 0, 0]}
+                        barSize={26}
+                      />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+
+                {/* Ranked Leaderboard */}
+                <div className="bg-background/70 border border-border rounded-xl p-4 space-y-2.5 max-h-72 overflow-y-auto">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-gray-400 pb-1 border-b border-border">
+                    Delivery Ranking
+                  </p>
+                  {teamPerformanceData.map((member, rankIdx) => (
+                    <div
+                      key={member.name + rankIdx}
+                      className="flex items-center justify-between gap-2 py-2 px-2.5 rounded-lg bg-surface/80 border border-border/60"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span
+                          className={`w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center shrink-0 ${
+                            rankIdx === 0
+                              ? 'bg-amber-500/20 text-amber-400 border border-amber-500/40'
+                              : 'bg-background text-gray-400 border border-border'
+                          }`}
+                        >
+                          #{rankIdx + 1}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-white truncate">
+                            {member.name}
+                          </p>
+                          <p className="text-[10px] text-gray-400 capitalize">
+                            {member.role}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <p className="text-xs font-bold text-primary">
+                          {member.deliveredProjects} delivered
+                        </p>
+                        <p className="text-[10px] text-gray-500">
+                          of {member.totalProjects} assigned
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* 3. Middle Section (Charts) */}
@@ -301,14 +497,14 @@ const Analytics = () => {
                       />
                       <Tooltip
                         contentStyle={{
-                          backgroundColor: '#111827',
-                          border: '1px solid #1F2937',
+                          backgroundColor: '#0A1C3D',
+                          border: '1px solid #1C3159',
                           borderRadius: '0.75rem',
                           color: '#fff',
                         }}
-                        cursor={{ fill: 'rgba(255, 255, 255, 0.05)' }}
+                        cursor={{ fill: 'rgba(145, 210, 244, 0.08)' }}
                       />
-                      <Bar dataKey="tasks" fill="#14B8A6" radius={[6, 6, 0, 0]} barSize={34} />
+                      <Bar dataKey="tasks" fill="#91D2F4" radius={[6, 6, 0, 0]} barSize={34} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
@@ -337,8 +533,8 @@ const Analytics = () => {
                     <PieChart>
                       <Tooltip
                         contentStyle={{
-                          backgroundColor: '#111827',
-                          border: '1px solid #1F2937',
+                          backgroundColor: '#0A1C3D',
+                          border: '1px solid #1C3159',
                           borderRadius: '0.75rem',
                           color: '#fff',
                         }}
@@ -448,7 +644,7 @@ const Analytics = () => {
           </div>
         </>
       )}
-    </div>
+    </motion.div>
   );
 };
 

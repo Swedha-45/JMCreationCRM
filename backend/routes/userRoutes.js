@@ -18,6 +18,17 @@ router.get('/', protect, async (req, res) => {
     if (req.query.role) {
       filter.role = req.query.role;
     }
+
+    // Role isolation: Interns cannot see Employees or Clients
+    if (req.user.role === 'intern') {
+      if (filter.role === 'employee' || filter.role === 'client') {
+        return res.status(200).json({ success: true, count: 0, data: [] });
+      }
+      if (!filter.role) {
+        filter.role = { $in: ['intern', 'director'] };
+      }
+    }
+
     const users = await User.find(filter).select('-password').sort({ createdAt: -1 });
     res.status(200).json({
       success: true,

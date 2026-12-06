@@ -6,7 +6,6 @@ import Layout from './components/Layout';
 
 // Auth Pages
 import Login from './pages/Login';
-import Register from './pages/Register';
 import Unauthorized from './pages/Unauthorized';
 
 // Client Dashboard
@@ -31,6 +30,7 @@ import InternshipHub from './pages/hr/InternshipHub';
 
 // Projects & Ops
 import ProjectProgress from './pages/projects/ProjectProgress';
+import ProjectTracking from './pages/projects/ProjectTracking';
 
 
 // Support & Finance
@@ -58,7 +58,7 @@ function App() {
           <Routes>
           {/* Public Routes */}
           <Route path="/login" element={<Login />} />
-          <Route path="/register" element={<Register />} />
+          <Route path="/register" element={<Navigate to="/login" replace />} />
           <Route path="/unauthorized" element={<Unauthorized />} />
 
           {/* Protected Area: Enforces authentication before mounting Layout and Sidebar */}
@@ -80,9 +80,15 @@ function App() {
                 <Route path="/todo" element={<PersonalTodo />} />
                 <Route path="/calendar" element={<Calendar />} />
                 <Route path="/projects" element={<ProjectProgress />} />
+                <Route path="/project-tracking" element={<ProjectTracking />} />
                 <Route path="/video" element={<VideoMeetings />} />
                 <Route path="/video/:roomCode" element={<VideoMeetings />} />
                 <Route path="/tickets" element={<Tickets />} />
+              </Route>
+
+              {/* Director, Employee & Intern: Internship Hub (Interns only view self; Employees & Directors view intern details) */}
+              <Route element={<ProtectedRoute allowedRoles={['director', 'employee', 'intern']} />}>
+                <Route path="/internships" element={<InternshipHub />} />
               </Route>
 
               {/* Director ONLY Routes */}
@@ -91,7 +97,6 @@ function App() {
                 <Route path="/calls" element={<Calls />} />
                 <Route path="/attendance" element={<Attendance />} />
                 <Route path="/hr" element={<HRDirectory />} />
-                <Route path="/internships" element={<InternshipHub />} />
                 <Route path="/contracts" element={<Contracts />} />
                 <Route path="/client-portal" element={<ClientPortal />} />
               </Route>

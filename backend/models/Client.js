@@ -28,6 +28,23 @@ const clientSchema = new mongoose.Schema({
     default: '',
   },
 
+  // Multi-Division & Classification
+  division: {
+    type: String,
+    enum: ['Jina Groups', 'JM Creations'],
+    default: 'JM Creations',
+  },
+  category: {
+    type: String,
+    enum: ['Event', 'Hospital', 'Birthday', 'Corporate', 'Web Development', 'Other'],
+    default: 'Other',
+  },
+  priority: {
+    type: String,
+    enum: ['High', 'Medium', 'Low'],
+    default: 'Medium',
+  },
+
   // The Services Provided (Array of objects)
   services: [{
     serviceName: { type: String, required: true }, // e.g., "Website Development"

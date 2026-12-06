@@ -3,11 +3,26 @@ import api from '../../api/axios';
 import {
   Building2, User, Mail, Phone, Plus, Search, FileText,
   ChevronDown, ChevronUp, RefreshCw, AlertCircle, Briefcase,
-  Clock, IndianRupee, Layers, Calendar, ExternalLink, Download, X, Loader2, Trash2
+  Clock, IndianRupee, Layers, Calendar, ExternalLink, Download, X, Loader2, Trash2, Pencil
 } from 'lucide-react';
 import AddClientModal from './AddClientModal';
 import GenerateInvoiceModal from './GenerateInvoiceModal';
 import AddServiceModal from './AddServiceModal';
+
+const DIVISION_TABS = ['All Clients', 'Jina Groups', 'JM Creations'];
+const CATEGORY_OPTIONS = ['Event', 'Hospital', 'Birthday', 'Corporate', 'Web Development', 'Other'];
+const PRIORITY_OPTIONS = ['High', 'Medium', 'Low'];
+
+const PRIORITY_DOT_STYLES = {
+  High: { dot: 'bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.65)]', text: 'text-red-400' },
+  Medium: { dot: 'bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.55)]', text: 'text-amber-400' },
+  Low: { dot: 'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.55)]', text: 'text-emerald-400' },
+};
+
+const DIVISION_BADGE_STYLES = {
+  'JM Creations': 'bg-purple-500/15 text-purple-300 border-purple-500/30',
+  'Jina Groups': 'bg-orange-500/15 text-orange-300 border-orange-500/30',
+};
 
 const ClientPortal = () => {
   const [clients, setClients] = useState([]);
@@ -15,6 +30,9 @@ const ClientPortal = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
+  const [divisionTab, setDivisionTab] = useState('All Clients');
+  const [categoryFilter, setCategoryFilter] = useState('All');
+  const [priorityFilter, setPriorityFilter] = useState('All');
   const [filterStatus, setFilterStatus] = useState('all');
 
   const [expandedClientIds, setExpandedClientIds] = useState(new Set());
@@ -22,6 +40,7 @@ const ClientPortal = () => {
 
   // Modal States
   const [isAddClientOpen, setIsAddClientOpen] = useState(false);
+  const [editingClient, setEditingClient] = useState(null);
   const [isAddServiceOpen, setIsAddServiceOpen] = useState(false);
   const [selectedClientForService, setSelectedClientForService] = useState(null);
 
@@ -65,6 +84,19 @@ const ClientPortal = () => {
   const handleAddClient = async (newClient) => {
     await fetchInitialData();
     if (newClient?._id) setExpandedClientIds((prev) => new Set(prev).add(newClient._id));
+  };
+
+  const handleClientUpdated = (updatedClient) => {
+    if (!updatedClient?._id) return;
+    setClients((prev) =>
+      prev.map((c) => (c._id === updatedClient._id ? updatedClient : c))
+    );
+  };
+
+  const openEditClientModal = (client, e) => {
+    if (e) e.stopPropagation();
+    setEditingClient(client);
+    setIsAddClientOpen(true);
   };
 
   const handleAddService = async (updatedClient) => {
@@ -117,15 +149,40 @@ const ClientPortal = () => {
 
   const filteredClients = useMemo(() => {
     return clients.filter((client) => {
+      const clientDivision = client.division || 'JM Creations';
+      const clientCategory = client.category || 'Other';
+      const clientPriority = client.priority || 'Medium';
+
+      // 1. Division Tab Filter
+      if (divisionTab !== 'All Clients' && clientDivision !== divisionTab) {
+        return false;
+      }
+
+      // 2. Category Dropdown Filter
+      if (categoryFilter !== 'All' && clientCategory !== categoryFilter) {
+        return false;
+      }
+
+      // 3. Priority Dropdown Filter
+      if (priorityFilter !== 'All' && clientPriority !== priorityFilter) {
+        return false;
+      }
+
+      // 4. Search Term Filter
       const q = searchTerm.toLowerCase().trim();
-      const matchesSearch = !q || client.companyName?.toLowerCase().includes(q) || client.email?.toLowerCase().includes(q);
+      const matchesSearch =
+        !q ||
+        client.companyName?.toLowerCase().includes(q) ||
+        client.contactPerson?.toLowerCase().includes(q) ||
+        client.email?.toLowerCase().includes(q);
       if (!matchesSearch) return false;
 
+      // 5. Financial Status Filter
       if (filterStatus === 'pending') return getClientFinancials(client).totalPending > 0;
       if (filterStatus === 'paid') return getClientFinancials(client).totalPending === 0;
       return true;
     });
-  }, [clients, searchTerm, filterStatus]);
+  }, [clients, searchTerm, divisionTab, categoryFilter, priorityFilter, filterStatus]);
 
   return (
     <div className="space-y-6 pb-12">
@@ -139,7 +196,7 @@ const ClientPortal = () => {
           <button onClick={fetchInitialData} className="p-2.5 bg-surface border border-border rounded-xl text-gray-400 hover:text-white shrink-0 transition-colors">
             <RefreshCw className={`w-5 h-5 shrink-0 ${loading ? 'animate-spin' : ''}`} />
           </button>
-          <button onClick={() => setIsAddClientOpen(true)} className="px-5 py-2.5 bg-primary text-white font-medium rounded-xl flex items-center gap-2 shrink-0 hover:bg-primary/90 transition-colors">
+          <button onClick={() => { setEditingClient(null); setIsAddClientOpen(true); }} className="px-5 py-2.5 bg-primary text-white font-medium rounded-xl flex items-center gap-2 shrink-0 hover:bg-primary/90 transition-colors cursor-pointer">
             <Plus size={18} className="shrink-0" /> Add Client
           </button>
         </div>
@@ -147,25 +204,90 @@ const ClientPortal = () => {
 
       {error && <div className="p-4 bg-red-500/10 text-red-400 border border-red-500/20 rounded-xl">{error}</div>}
 
+      {/* Top Division Tabs */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
+        {DIVISION_TABS.map((tab) => {
+          const isActive = divisionTab === tab;
+          const count =
+            tab === 'All Clients'
+              ? clients.length
+              : clients.filter((c) => (c.division || 'JM Creations') === tab).length;
+          return (
+            <button
+              key={tab}
+              type="button"
+              onClick={() => setDivisionTab(tab)}
+              className={`px-4 py-2 rounded-xl text-sm font-semibold flex items-center gap-2 transition-all cursor-pointer ${
+                isActive
+                  ? 'bg-primary text-white shadow-lg shadow-primary/20'
+                  : 'bg-surface border border-border text-gray-400 hover:text-white hover:border-primary/40'
+              }`}
+            >
+              <span>{tab}</span>
+              <span
+                className={`px-2 py-0.5 rounded-full text-xs ${
+                  isActive ? 'bg-white/20 text-white' : 'bg-background text-gray-400'
+                }`}
+              >
+                {count}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
       {/* Search and Filters */}
-      <div className="flex flex-col sm:flex-row gap-4 items-center justify-between">
-        <div className="relative w-full sm:w-80">
-          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 shrink-0 pointer-events-none" />
-          <input
-            type="text"
-            placeholder="Search by company or email..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-9 pr-4 py-2 bg-surface border border-border rounded-xl text-sm text-white placeholder-gray-500 focus:outline-none focus:border-primary transition-colors"
-          />
+      <div className="flex flex-col lg:flex-row gap-4 items-stretch lg:items-center justify-between">
+        <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-3 flex-1">
+          <div className="relative w-full sm:w-72">
+            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 shrink-0 pointer-events-none" />
+            <input
+              type="text"
+              placeholder="Search company, contact or email..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="w-full pl-9 pr-4 py-2 bg-surface border border-border rounded-xl text-sm text-white placeholder-gray-500 focus:outline-none focus:border-primary transition-colors"
+            />
+          </div>
+
+          {/* Category Filter Dropdown */}
+          <select
+            value={categoryFilter}
+            onChange={(e) => setCategoryFilter(e.target.value)}
+            aria-label="Filter by Category"
+            className="px-3.5 py-2 bg-surface border border-border rounded-xl text-sm text-gray-200 focus:outline-none focus:border-primary transition-colors"
+          >
+            <option value="All">All Categories</option>
+            {CATEGORY_OPTIONS.map((cat) => (
+              <option key={cat} value={cat}>
+                {cat}
+              </option>
+            ))}
+          </select>
+
+          {/* Priority Filter Dropdown */}
+          <select
+            value={priorityFilter}
+            onChange={(e) => setPriorityFilter(e.target.value)}
+            aria-label="Filter by Priority"
+            className="px-3.5 py-2 bg-surface border border-border rounded-xl text-sm text-gray-200 focus:outline-none focus:border-primary transition-colors"
+          >
+            <option value="All">All Priorities</option>
+            {PRIORITY_OPTIONS.map((prio) => (
+              <option key={prio} value={prio}>
+                {prio} Priority
+              </option>
+            ))}
+          </select>
         </div>
-        <div className="flex gap-2 self-start sm:self-auto">
+
+        <div className="flex gap-2 self-start lg:self-auto">
           {['all', 'pending', 'paid'].map((status) => (
             <button
               key={status}
               type="button"
               onClick={() => setFilterStatus(status)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold capitalize shrink-0 transition-colors ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold capitalize shrink-0 transition-colors cursor-pointer ${
                 filterStatus === status
                   ? 'bg-primary/20 text-primary border border-primary/40'
                   : 'bg-surface border border-border text-gray-400 hover:text-white'
@@ -178,20 +300,22 @@ const ClientPortal = () => {
       </div>
 
       {/* Table */}
-      <div className="bg-surface border border-border rounded-2xl overflow-hidden shadow-xl">
+      <div className="bg-surface border border-border rounded-2xl overflow-x-auto shadow-xl">
         <table className="w-full text-left text-sm">
           <thead className="bg-background border-b border-border text-gray-400 text-xs uppercase">
             <tr>
-              <th className="py-4 px-6">Client Name</th>
-              <th className="py-4 px-6">Contact</th>
-              <th className="py-4 px-6">Services</th>
-              <th className="py-4 px-6">Financials</th>
-              <th className="py-4 px-6 text-right whitespace-nowrap">Actions</th>
+              <th className="py-4 px-4">Client Name</th>
+              <th className="py-4 px-4">Contact</th>
+              <th className="py-4 px-4">Services</th>
+              <th className="py-4 px-4">Financials</th>
+              <th className="py-4 px-4 text-right whitespace-nowrap">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
             {loading ? (
               <tr><td colSpan={5} className="p-6 text-center text-gray-400">Loading clients...</td></tr>
+            ) : filteredClients.length === 0 ? (
+              <tr><td colSpan={5} className="p-8 text-center text-gray-400">No clients match the selected division, category, priority, or search filters.</td></tr>
             ) : filteredClients.map((client) => {
               const isExpanded = expandedClientIds.has(client._id);
               const fin = getClientFinancials(client);
@@ -205,6 +329,7 @@ const ClientPortal = () => {
                   onToggleDetails={() => toggleClientDetails(client._id)}
                   onOpenInvoiceModal={(service) => openInvoiceModal(client, service)}
                   onOpenAddService={() => openAddServiceModal(client)}
+                  onEditClient={(e) => openEditClientModal(client, e)}
                   onDeleteClient={() => handleDeleteClient(client._id)}
                   isDeletingClient={deletingClientId === client._id}
                 />
@@ -215,7 +340,14 @@ const ClientPortal = () => {
       </div>
 
       {/* Modals */}
-      <AddClientModal isOpen={isAddClientOpen} onClose={() => setIsAddClientOpen(false)} onClientCreated={handleAddClient} interns={interns} />
+      <AddClientModal
+        isOpen={isAddClientOpen}
+        onClose={() => { setIsAddClientOpen(false); setEditingClient(null); }}
+        onClientCreated={handleAddClient}
+        onClientUpdated={handleClientUpdated}
+        editingClient={editingClient}
+        interns={interns}
+      />
 
       <AddServiceModal
         isOpen={isAddServiceOpen}
@@ -250,6 +382,7 @@ const ClientTableRow = ({
   onToggleDetails,
   onOpenInvoiceModal,
   onOpenAddService,
+  onEditClient,
   onDeleteClient,
   isDeletingClient,
 }) => {
@@ -383,44 +516,77 @@ const ClientTableRow = ({
     }
   };
 
+  const clientDivision = client.division || 'JM Creations';
+  const clientCategory = client.category || 'Other';
+  const clientPriority = client.priority || 'Medium';
+  const priorityStyle = PRIORITY_DOT_STYLES[clientPriority] || PRIORITY_DOT_STYLES.Medium;
+  const divisionBadgeClass =
+    DIVISION_BADGE_STYLES[clientDivision] || DIVISION_BADGE_STYLES['JM Creations'];
+
   return (
     <>
       <tr className={`hover:bg-white/[0.02] transition-colors ${isExpanded ? 'bg-white/[0.02]' : ''}`}>
-        <td className="py-4 px-6">
-          <div className="font-semibold text-white flex items-center gap-2">
-            <Building2 size={16} className="text-primary shrink-0" /> {client.companyName}
+        <td className="py-4 px-4">
+          <div className="font-semibold text-white flex flex-wrap items-center gap-2">
+            <span
+              title={`${clientPriority} Priority`}
+              className={`w-2.5 h-2.5 rounded-full shrink-0 ${priorityStyle.dot}`}
+            />
+            <Building2 size={16} className="text-primary shrink-0" />
+            <span>{client.companyName}</span>
+            <span
+              className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border shrink-0 ${divisionBadgeClass}`}
+            >
+              {clientDivision}
+            </span>
           </div>
-          <div className="text-xs text-gray-400 mt-0.5">{client.address}</div>
+          <div className="text-xs text-gray-400 mt-1 flex items-center gap-2 max-w-[260px]">
+            <span className={`font-medium shrink-0 ${priorityStyle.text}`}>{clientPriority} Priority</span>
+            {client.address && <span className="truncate">• {client.address}</span>}
+          </div>
         </td>
-        <td className="py-4 px-6">
-          <div className="text-white">{client.contactPerson}</div>
+        <td className="py-4 px-4">
+          <div className="text-white font-medium">{client.contactPerson}</div>
           <div className="text-xs text-gray-400">{client.phone}</div>
+          <span className="inline-block mt-1 px-2 py-0.5 rounded-md bg-background border border-border text-[11px] text-gray-300 font-medium">
+            {clientCategory}
+          </span>
         </td>
-        <td className="py-4 px-6">
+        <td className="py-4 px-4 whitespace-nowrap">
           <span className="px-2 py-1 bg-indigo-500/10 text-indigo-400 rounded text-xs font-semibold inline-block shrink-0">
             {fin.serviceCount} Services
           </span>
         </td>
-        <td className="py-4 px-6">
-          <div className="text-xs space-x-2">
-            <span className="text-emerald-400">Paid: ₹{fin.totalPaid.toLocaleString('en-IN')}</span>
-            <span className="text-amber-400">Pending: ₹{fin.totalPending.toLocaleString('en-IN')}</span>
+        <td className="py-4 px-4 whitespace-nowrap">
+          <div className="text-xs space-y-0.5 sm:space-y-0 sm:space-x-2">
+            <span className="text-emerald-400 block sm:inline">Paid: ₹{fin.totalPaid.toLocaleString('en-IN')}</span>
+            <span className="text-amber-400 block sm:inline">Pending: ₹{fin.totalPending.toLocaleString('en-IN')}</span>
           </div>
         </td>
-        <td className="py-4 px-6 text-right whitespace-nowrap">
+        <td className="py-4 px-4 text-right whitespace-nowrap">
           <div className="flex items-center justify-end gap-2 shrink-0">
             <button
               type="button"
               onClick={(e) => { e.stopPropagation(); onOpenInvoiceModal(null); }}
-              className="px-3 py-1.5 rounded-lg bg-primary/10 border border-primary/30 text-primary hover:bg-primary/20 text-xs font-semibold flex items-center gap-1.5 shrink-0 transition-colors"
+              title="Generate Invoice (All 5 Templates)"
+              className="px-3 py-1.5 rounded-lg bg-primary/10 border border-primary/30 text-primary hover:bg-primary/20 text-xs font-semibold flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer"
             >
               <FileText size={14} className="shrink-0" /> Invoice
             </button>
 
             <button
               type="button"
+              onClick={onEditClient}
+              title="Edit Client"
+              className="p-1.5 rounded-lg border border-border bg-background text-gray-300 hover:text-primary hover:border-primary/40 text-xs flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+            >
+              <Pencil size={14} className="shrink-0" />
+            </button>
+
+            <button
+              type="button"
               onClick={onToggleDetails}
-              className="px-3 py-1.5 rounded-lg border border-border bg-background text-gray-300 hover:text-white text-xs flex items-center gap-1 shrink-0 transition-colors"
+              className="px-3 py-1.5 rounded-lg border border-border bg-background text-gray-300 hover:text-white text-xs flex items-center gap-1 shrink-0 transition-colors cursor-pointer"
             >
               {isExpanded ? 'Hide' : 'Details'}
               {isExpanded ? <ChevronUp size={14} className="shrink-0" /> : <ChevronDown size={14} className="shrink-0" />}
@@ -434,7 +600,7 @@ const ClientTableRow = ({
               }}
               disabled={isDeletingClient}
               title="Delete Client"
-              className="p-1.5 rounded-lg border border-red-500/20 bg-red-500/10 text-red-400 hover:text-red-300 hover:bg-red-500/20 text-xs flex items-center justify-center shrink-0 transition-colors disabled:opacity-50"
+              className="p-1.5 rounded-lg border border-red-500/20 bg-red-500/10 text-red-400 hover:text-red-300 hover:bg-red-500/20 text-xs flex items-center justify-center shrink-0 transition-colors disabled:opacity-50 cursor-pointer"
             >
               {isDeletingClient ? <Loader2 size={14} className="animate-spin shrink-0" /> : <Trash2 size={14} className="shrink-0" />}
             </button>

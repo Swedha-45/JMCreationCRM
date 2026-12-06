@@ -210,6 +210,8 @@ const messageRoutes = require('./routes/messageRoutes');
 const clientDashboardRoutes = require('./routes/clientDashboardRoutes');
 const notificationRoutes = require('./routes/notificationRoutes');
 const ticketRoutes = require('./routes/ticketRoutes');
+const internRoutes = require('./routes/internRoutes');
+const projectRoutes = require('./routes/projectRoutes');
 const { initReminderEngine } = require('./utils/reminderEngine');
 
 // Serve Assets (Logos)
@@ -231,6 +233,8 @@ app.use('/api/messages', messageRoutes);
 app.use('/api/client-dashboard', clientDashboardRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/tickets', ticketRoutes);
+app.use('/api/interns', internRoutes);
+app.use('/api/projects', projectRoutes);
 
 // 7. Start the Server & Automation Engines
 const PORT = process.env.PORT || 5000;

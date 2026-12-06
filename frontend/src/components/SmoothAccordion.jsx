@@ -37,11 +37,11 @@ const SmoothAccordion = ({
             key={itemId}
             className={`
               rounded-xl
-              border border-white/5
-              bg-surface/40
+              border border-[#91D2F4]/12
+              bg-[#1D1F5A]/30
               backdrop-blur-md
               transition-colors duration-200
-              ${isOpen ? 'border-primary/40 bg-surface/70' : 'hover:border-white/15 hover:bg-surface/60'}
+              ${isOpen ? 'border-[#91D2F4]/40 bg-[#1D1F5A]/55 shadow-[0_0_24px_rgba(40,104,198,0.18)]' : 'hover:border-[#CBA2EA]/25 hover:bg-[#1D1F5A]/45'}
               ${itemClassName}
             `}
           >

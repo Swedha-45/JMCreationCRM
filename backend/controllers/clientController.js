@@ -45,6 +45,49 @@ exports.getClients = async (req, res) => {
   }
 };
 
+// @desc    Update an existing client's details (including division, category, priority)
+// @route   PUT /api/clients/:id
+// @access  Private (Director Only)
+exports.updateClient = async (req, res) => {
+  try {
+    const allowedFields = [
+      'companyName',
+      'contactPerson',
+      'email',
+      'phone',
+      'gstId',
+      'address',
+      'division',
+      'category',
+      'priority',
+    ];
+
+    const updates = {};
+    for (const field of allowedFields) {
+      if (req.body[field] !== undefined) {
+        updates[field] = req.body[field];
+      }
+    }
+
+    const updatedClient = await Client.findByIdAndUpdate(
+      req.params.id,
+      updates,
+      { new: true, runValidators: true }
+    ).populate('services.personInCharge', 'name email');
+
+    if (!updatedClient) {
+      return res.status(404).json({ success: false, message: 'Client not found' });
+    }
+
+    res.status(200).json({
+      success: true,
+      data: updatedClient,
+    });
+  } catch (error) {
+    res.status(400).json({ success: false, message: error.message });
+  }
+};
+
 // @desc    Add a service to an existing client
 // @route   PUT /api/clients/:id/service
 // @access  Private (Director Only)

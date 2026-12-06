@@ -4,6 +4,7 @@ const { protect, authorize } = require('../middleware/authMiddleware');
 const {
   createClient,
   getClients,
+  updateClient,
   addService,
   deleteClient,
 } = require('../controllers/clientController');
@@ -16,7 +17,9 @@ router.route('/')
   .get(getClients)
   .post(createClient);
 
-router.delete('/:id', deleteClient);
+router.route('/:id')
+  .put(updateClient)
+  .delete(deleteClient);
 
 router.route('/:id/service')
   .put(addService);

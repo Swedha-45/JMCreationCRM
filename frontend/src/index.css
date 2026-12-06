@@ -1,29 +1,38 @@
 @import "tailwindcss";
 
 @theme {
-  /* New Modern SaaS Palette */
-  --color-background: #0A0F1D;
-  /* Deep Midnight Navy */
-  --color-surface: #121A2F;
-  /* Slightly lighter Navy for cards */
-  --color-primary: #0EA5E9;
-  /* Electric Ocean Blue (Main buttons/active states) */
-  --color-accent: #14B8A6;
-  /* Teal (Secondary highlights) */
-  --color-border: #1E293B;
-  /* Crisp Slate border */
+  /* Liquid Dark Indigo & Royal Blue Agency Palette */
+  --color-background: #101C29;
+  /* Deep Navy - Main background */
+  --color-surface: #0A1C3D;
+  /* Midnight Blue - Sidebar / surfaces */
+  --color-primary: #2868C6;
+  /* Royal Blue - Primary actions */
+  --color-sky: #91D2F4;
+  /* Sky Blue - Focus / highlights */
+  --color-accent: #CBA2EA;
+  /* Soft Lavender - Secondary accents */
+  --color-violet: #3F3381;
+  /* Deep Violet - Gradients */
+  --color-glass: #1D1F5A;
+  /* Dark Indigo - Glass panels */
+  --color-border: #1C3159;
+  /* Luminous Midnight Slate border */
   --color-text-main: #F8FAFC;
-  /* Off-white */
+  /* Crisp Off-white */
   --color-text-muted: #94A3B8;
-  /* Cool Grey */
+  /* Cool Slate Grey */
 }
 
-body {
-  background-color: var(--color-background);
-  color: var(--color-text-main);
-  font-family: 'Inter', sans-serif;
-  margin: 0;
-  padding: 0;
+@layer base {
+  body {
+    background-color: var(--color-background);
+    color: var(--color-text-main);
+    font-family: 'Inter', sans-serif;
+    margin: 0;
+    padding: 0;
+    overflow-x: hidden;
+  }
 }
 
 /* Ensure all Lucide icons and SVGs do not shrink, collapse, or overlap */
@@ -38,39 +47,93 @@ svg.lucide {
 input,
 textarea,
 select {
-  background-color: #060B14;
-  /* Very dark inset for inputs */
+  background-color: rgba(10, 28, 61, 0.72);
   border: 1px solid var(--color-border);
-  border-radius: 0.5rem;
+  border-radius: 0.65rem;
   padding: 0.75rem 1rem;
   color: var(--color-text-main);
-  transition: all 0.2s ease;
+  transition: border-color 0.25s ease, box-shadow 0.25s ease, background-color 0.25s ease;
 }
 
 input:focus,
-textarea:focus {
+textarea:focus,
+select:focus {
   outline: none;
-  border-color: var(--color-primary);
-  box-shadow: 0 0 0 2px rgba(14, 165, 233, 0.2);
-  /* Glow effect */
+  border-color: var(--color-sky);
+  box-shadow: 0 0 0 2px rgba(145, 210, 244, 0.22), 0 0 18px rgba(40, 104, 198, 0.25);
+  background-color: rgba(10, 28, 61, 0.92);
 }
 
 /* Custom Scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
+  height: 6px;
 }
 
 ::-webkit-scrollbar-track {
-  background: transparent;
+  background: rgba(16, 28, 41, 0.6);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #1E293B;
+  background: #1D1F5A;
   border-radius: 10px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #0EA5E9;
+  background: #2868C6;
+}
+
+/* Dynamic Ambient Keyframes (Non-static UI atmosphere) */
+@keyframes auroraDrift {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.55;
+  }
+  50% {
+    transform: translate3d(24px, -18px, 0) scale(1.06);
+    opacity: 0.85;
+  }
+}
+
+@keyframes waveGlow {
+  0%, 100% {
+    opacity: 0.45;
+    transform: translateY(0px);
+  }
+  50% {
+    opacity: 0.8;
+    transform: translateY(-4px);
+  }
+}
+
+.animate-aurora-slow {
+  animation: auroraDrift 14s ease-in-out infinite;
+}
+
+.animate-wave-glow {
+  animation: waveGlow 9s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-aurora-slow,
+  .animate-wave-glow {
+    animation: none !important;
+  }
+}
+
+/* Reusable Dark Indigo Glass Utility */
+.glass-panel {
+  background: linear-gradient(
+    145deg,
+    rgba(29, 31, 90, 0.48) 0%,
+    rgba(10, 28, 61, 0.72) 100%
+  );
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(145, 210, 244, 0.16);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.08),
+    0 12px 36px -10px rgba(4, 9, 24, 0.65);
 }
 
 /* =========================================
@@ -78,14 +141,13 @@ textarea:focus {
    ========================================= */
 
 @layer utilities {
-
   /* Main Calendar Wrapper */
   .fc {
-    --fc-border-color: #1E293B !important;
-    --fc-page-bg-color: #0A0F1D !important;
-    --fc-neutral-bg-color: #121A2F !important;
-    --fc-list-event-hover-bg-color: #1E293B !important;
-    --fc-today-bg-color: rgba(14, 165, 233, 0.1) !important;
+    --fc-border-color: #1C3159 !important;
+    --fc-page-bg-color: #101C29 !important;
+    --fc-neutral-bg-color: #0A1C3D !important;
+    --fc-list-event-hover-bg-color: #1D1F5A !important;
+    --fc-today-bg-color: rgba(40, 104, 198, 0.16) !important;
     --fc-event-text-color: #F8FAFC !important;
 
     color: #F8FAFC !important;
@@ -95,11 +157,11 @@ textarea:focus {
   /* Table Headers & Cells */
   .fc-theme-standard td,
   .fc-theme-standard th {
-    border-color: #1E293B !important;
+    border-color: #1C3159 !important;
   }
 
   .fc .fc-col-header-cell-cushion {
-    color: #94A3B8 !important;
+    color: #91D2F4 !important;
     text-transform: uppercase !important;
     font-size: 0.75rem !important;
     font-weight: 600 !important;
@@ -118,8 +180,8 @@ textarea:focus {
 
   /* Buttons */
   .fc .fc-button-primary {
-    background-color: #121A2F !important;
-    border-color: #1E293B !important;
+    background-color: #0A1C3D !important;
+    border-color: #1C3159 !important;
     color: #F8FAFC !important;
     text-transform: capitalize !important;
     font-weight: 500 !important;
@@ -127,18 +189,18 @@ textarea:focus {
   }
 
   .fc .fc-button-primary:hover {
-    background-color: #1E293B !important;
-    border-color: #334155 !important;
+    background-color: #1D1F5A !important;
+    border-color: #91D2F4 !important;
   }
 
   .fc .fc-button-active {
-    background-color: #0EA5E9 !important;
-    border-color: #0EA5E9 !important;
+    background: linear-gradient(135deg, #2868C6, #3F3381) !important;
+    border-color: #91D2F4 !important;
     color: #ffffff !important;
   }
 
   .fc .fc-button-primary:disabled {
-    background-color: #1E293B !important;
+    background-color: #0A1C3D !important;
     opacity: 0.5 !important;
   }
 
@@ -160,12 +222,12 @@ textarea:focus {
 
   /* Remove default white background from popover */
   .fc-theme-standard .fc-popover {
-    background-color: #121A2F !important;
-    border-color: #1E293B !important;
+    background-color: #0A1C3D !important;
+    border-color: #1C3159 !important;
   }
 
   .fc-theme-standard .fc-popover-header {
-    background-color: #0A0F1D !important;
+    background-color: #101C29 !important;
     color: #F8FAFC !important;
   }
 }

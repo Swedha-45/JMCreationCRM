@@ -4,8 +4,8 @@ import { LIQUID_EASE } from '../utils/motion';
 
 /**
  * GlassCard
- * High-end frosted glass widget container with Web3 liquid glow,
- * white/10% border, rounded-2xl, inner shadow, and responsive hover lift.
+ * Dark Indigo (#1D1F5A) frosted glass panel with Sky Blue (#91D2F4) &
+ * Soft Lavender (#CBA2EA) rim glow and buttery liquid hover lift.
  */
 const GlassCard = ({
   children,
@@ -18,15 +18,16 @@ const GlassCard = ({
 }) => {
   const shouldReduceMotion = useReducedMotion();
 
-  const defaultHover = !interactive || shouldReduceMotion
-    ? {}
-    : {
-        y: -2,
-        scale: 1.01,
-        borderColor: 'rgba(14, 165, 233, 0.45)',
-        boxShadow:
-          '0 14px 35px -8px rgba(14, 165, 233, 0.18), 0 0 20px 0 rgba(14, 165, 233, 0.12), inset 0 1px 1px 0 rgba(255, 255, 255, 0.15)',
-      };
+  const defaultHover =
+    !interactive || shouldReduceMotion
+      ? {}
+      : {
+          y: -2,
+          scale: 1.01,
+          borderColor: 'rgba(145, 210, 244, 0.45)',
+          boxShadow:
+            '0 16px 40px -10px rgba(40, 104, 198, 0.28), 0 0 24px 0 rgba(203, 162, 234, 0.14), inset 0 1px 1px 0 rgba(145, 210, 244, 0.2)',
+        };
 
   return (
     <motion.div
@@ -40,10 +41,10 @@ const GlassCard = ({
       className={`
         relative
         backdrop-blur-xl
-        bg-surface/65
-        border border-white/10
+        bg-gradient-to-br from-[#1D1F5A]/55 via-[#0A1C3D]/75 to-[#101C29]/80
+        border border-[#91D2F4]/15
         rounded-2xl
-        shadow-[inset_0_1px_1px_0_rgba(255,255,255,0.08),0_8px_32px_0_rgba(0,0,0,0.32)]
+        shadow-[inset_0_1px_1px_0_rgba(145,210,244,0.12),0_10px_34px_0_rgba(4,9,24,0.45)]
         transition-colors
         ${className}
       `}

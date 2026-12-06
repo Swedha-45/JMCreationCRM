@@ -13,15 +13,27 @@ import {
   Loader2,
   AlertCircle,
   Briefcase,
+  Save,
 } from 'lucide-react';
 
-const AddClientModal = ({ isOpen, onClose, onClientCreated, interns = [] }) => {
+const AddClientModal = ({
+  isOpen,
+  onClose,
+  onClientCreated,
+  onClientUpdated,
+  editingClient = null,
+  interns = [],
+}) => {
+  const isEditMode = Boolean(editingClient?._id);
   const [companyName, setCompanyName] = useState('');
   const [contactPerson, setContactPerson] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [gstId, setGstId] = useState('');
   const [address, setAddress] = useState('');
+  const [division, setDivision] = useState('JM Creations');
+  const [category, setCategory] = useState('Other');
+  const [priority, setPriority] = useState('Medium');
 
   // Optional initial service
   const [includeService, setIncludeService] = useState(false);
@@ -46,15 +58,31 @@ const AddClientModal = ({ isOpen, onClose, onClientCreated, interns = [] }) => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, onClose]);
 
-  // Reset form when modal opens or closes
+  // Reset or populate form when modal opens or closes
   useEffect(() => {
-    if (!isOpen) {
+    if (isOpen && editingClient) {
+      setCompanyName(editingClient.companyName || '');
+      setContactPerson(editingClient.contactPerson || '');
+      setEmail(editingClient.email || '');
+      setPhone(editingClient.phone || '');
+      setGstId(editingClient.gstId && editingClient.gstId !== 'N/A' ? editingClient.gstId : '');
+      setAddress(editingClient.address || '');
+      setDivision(editingClient.division || 'JM Creations');
+      setCategory(editingClient.category || 'Other');
+      setPriority(editingClient.priority || 'Medium');
+      setIncludeService(false);
+      setError('');
+      setIsSubmitting(false);
+    } else if (!isOpen || !editingClient) {
       setCompanyName('');
       setContactPerson('');
       setEmail('');
       setPhone('');
       setGstId('');
       setAddress('');
+      setDivision('JM Creations');
+      setCategory('Other');
+      setPriority('Medium');
       setIncludeService(false);
       setServiceName('');
       setPersonInCharge('');
@@ -65,7 +93,7 @@ const AddClientModal = ({ isOpen, onClose, onClientCreated, interns = [] }) => {
       setError('');
       setIsSubmitting(false);
     }
-  }, [isOpen]);
+  }, [isOpen, editingClient]);
 
   if (!isOpen) return null;
 
@@ -100,7 +128,20 @@ const AddClientModal = ({ isOpen, onClose, onClientCreated, interns = [] }) => {
         phone: phone.trim(),
         gstId: gstId.trim() || 'N/A',
         address: address.trim(),
+        division,
+        category,
+        priority,
       };
+
+      if (isEditMode) {
+        const response = await api.put(`/clients/${editingClient._id}`, payload);
+        const updatedClient = response.data?.data || response.data;
+        if (onClientUpdated) {
+          onClientUpdated(updatedClient);
+        }
+        onClose();
+        return;
+      }
 
       if (includeService && serviceName.trim()) {
         const numericAgreed = parseFloat(agreedPrice) || 0;
@@ -158,10 +199,12 @@ const AddClientModal = ({ isOpen, onClose, onClientCreated, interns = [] }) => {
             </div>
             <div>
               <h2 id="add-client-title" className="text-xl font-bold text-white tracking-tight">
-                Add New Client
+                {isEditMode ? 'Edit Client' : 'Add New Client'}
               </h2>
               <p className="text-xs text-gray-400">
-                Register a new client company into the JM CRM system
+                {isEditMode
+                  ? 'Update client division, category, priority, and billing details'
+                  : 'Register a new client company into the JM CRM system'}
               </p>
             </div>
           </div>
@@ -279,6 +322,56 @@ const AddClientModal = ({ isOpen, onClose, onClientCreated, interns = [] }) => {
                 </div>
               </div>
 
+              {/* Division */}
+              <div>
+                <label className="block text-xs font-medium text-gray-300 mb-1.5">
+                  Agency Division
+                </label>
+                <select
+                  value={division}
+                  onChange={(e) => setDivision(e.target.value)}
+                  className="w-full px-4 py-2.5 bg-background border border-border rounded-xl text-white text-sm focus:border-primary focus:ring-1 focus:ring-primary transition-colors"
+                >
+                  <option value="JM Creations">JM Creations</option>
+                  <option value="Jina Groups">Jina Groups</option>
+                </select>
+              </div>
+
+              {/* Category */}
+              <div>
+                <label className="block text-xs font-medium text-gray-300 mb-1.5">
+                  Client Category
+                </label>
+                <select
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value)}
+                  className="w-full px-4 py-2.5 bg-background border border-border rounded-xl text-white text-sm focus:border-primary focus:ring-1 focus:ring-primary transition-colors"
+                >
+                  <option value="Event">Event</option>
+                  <option value="Hospital">Hospital</option>
+                  <option value="Birthday">Birthday</option>
+                  <option value="Corporate">Corporate</option>
+                  <option value="Web Development">Web Development</option>
+                  <option value="Other">Other</option>
+                </select>
+              </div>
+
+              {/* Priority */}
+              <div>
+                <label className="block text-xs font-medium text-gray-300 mb-1.5">
+                  Priority Level
+                </label>
+                <select
+                  value={priority}
+                  onChange={(e) => setPriority(e.target.value)}
+                  className="w-full px-4 py-2.5 bg-background border border-border rounded-xl text-white text-sm focus:border-primary focus:ring-1 focus:ring-primary transition-colors"
+                >
+                  <option value="High">High</option>
+                  <option value="Medium">Medium</option>
+                  <option value="Low">Low</option>
+                </select>
+              </div>
+
               {/* Address */}
               <div className="md:col-span-2">
                 <label className="block text-xs font-medium text-gray-300 mb-1.5">
@@ -298,7 +391,8 @@ const AddClientModal = ({ isOpen, onClose, onClientCreated, interns = [] }) => {
             </div>
           </div>
 
-          {/* Optional Initial Service Section */}
+          {/* Optional Initial Service Section (Add mode only) */}
+          {!isEditMode && (
           <div className="pt-2 border-t border-border/60">
             <div className="flex items-center justify-between mb-3">
               <div>
@@ -418,6 +512,7 @@ const AddClientModal = ({ isOpen, onClose, onClientCreated, interns = [] }) => {
               </div>
             )}
           </div>
+          )}
 
           {/* Footer Actions */}
           <div className="flex items-center justify-end gap-3 pt-4 border-t border-border">
@@ -437,12 +532,12 @@ const AddClientModal = ({ isOpen, onClose, onClientCreated, interns = [] }) => {
               {isSubmitting ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Saving Client...</span>
+                  <span>{isEditMode ? 'Saving Changes...' : 'Saving Client...'}</span>
                 </>
               ) : (
                 <>
-                  <Plus className="w-4 h-4" />
-                  <span>Add Client</span>
+                  {isEditMode ? <Save className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+                  <span>{isEditMode ? 'Save Changes' : 'Add Client'}</span>
                 </>
               )}
             </button>
