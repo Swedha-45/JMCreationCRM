@@ -230,4 +230,30 @@ select:focus {
     background-color: #101C29 !important;
     color: #F8FAFC !important;
   }
+
+  /* Responsive FullCalendar Toolbar for Mobile Viewports */
+  @media (max-width: 640px) {
+    .fc .fc-toolbar {
+      flex-direction: column !important;
+      gap: 0.65rem !important;
+      align-items: stretch !important;
+    }
+
+    .fc .fc-toolbar-chunk {
+      display: flex !important;
+      justify-content: center !important;
+      flex-wrap: wrap !important;
+      gap: 0.25rem !important;
+    }
+
+    .fc .fc-toolbar-title {
+      font-size: 1.05rem !important;
+      text-align: center !important;
+    }
+
+    .fc .fc-button {
+      padding: 0.35rem 0.6rem !important;
+      font-size: 0.75rem !important;
+    }
+  }
 }

@@ -291,7 +291,7 @@ const Calendar = () => {
         </div>
 
         {/* Legend */}
-        <div className="flex items-center gap-4 text-xs font-medium bg-surface p-3 rounded-xl border border-border">
+        <div className="flex flex-wrap items-center gap-3 sm:gap-4 text-xs font-medium bg-surface p-2.5 sm:p-3 rounded-xl border border-border">
           <div className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-full bg-[#14B8A6]"></span> Meetings</div>
           <div className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-full bg-[#6366F1]"></span> Tasks</div>
           <div className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-full bg-[#10B981]"></span> Attendance</div>
@@ -318,7 +318,7 @@ const Calendar = () => {
       )}
 
       {/* Calendar Container */}
-      <div className="bg-surface border border-border rounded-2xl p-6 shadow-xl calendar-dark-theme">
+      <div className="bg-surface border border-border rounded-2xl p-3 sm:p-6 shadow-xl calendar-dark-theme overflow-x-auto">
         {loading ? (
           <div className="h-96 flex items-center justify-center text-primary">
             <Loader2 className="animate-spin" size={32} />

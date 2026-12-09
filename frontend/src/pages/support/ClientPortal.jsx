@@ -187,12 +187,12 @@ const ClientPortal = () => {
   return (
     <div className="space-y-6 pb-12">
       {/* Header */}
-      <div className="flex justify-between items-center">
+      <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-white">Client Portal</h1>
+          <h1 className="text-2xl sm:text-3xl font-bold text-white">Client Portal</h1>
           <p className="text-gray-400 text-sm mt-1">Manage clients, services, and generate invoices.</p>
         </div>
-        <div className="flex gap-3">
+        <div className="flex gap-3 self-start sm:self-auto">
           <button onClick={fetchInitialData} className="p-2.5 bg-surface border border-border rounded-xl text-gray-400 hover:text-white shrink-0 transition-colors">
             <RefreshCw className={`w-5 h-5 shrink-0 ${loading ? 'animate-spin' : ''}`} />
           </button>

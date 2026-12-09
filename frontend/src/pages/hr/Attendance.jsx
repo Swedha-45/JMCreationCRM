@@ -248,26 +248,28 @@ const Attendance = () => {
           <History className="text-primary" />
           <h2 className="text-lg font-bold text-white">Attendance History</h2>
         </div>
-        <table className="w-full text-left text-sm">
-          <thead className="bg-background text-gray-400 text-xs uppercase border-b border-border">
-            <tr>
-              <th className="p-4">Date</th>
-              <th className="p-4">Total Hours</th>
-              <th className="p-4">Sessions</th>
-              <th className="p-4 text-right">Status</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border">
-            {history.map(record => (
-              <tr key={record._id} className="hover:bg-white/[0.02]">
-                <td className="p-4 text-white font-medium">{record.date}</td>
-                <td className="p-4 font-mono text-primary font-bold">{Math.floor((record.totalMinutes || 0) / 60)}h {(record.totalMinutes || 0) % 60}m</td>
-                <td className="p-4 text-gray-400 text-xs">{record.sessions?.length || 0} sessions</td>
-                <td className="p-4 text-right"><span className="px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">Present</span></td>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm min-w-[480px]">
+            <thead className="bg-background text-gray-400 text-xs uppercase border-b border-border">
+              <tr>
+                <th className="p-4">Date</th>
+                <th className="p-4">Total Hours</th>
+                <th className="p-4">Sessions</th>
+                <th className="p-4 text-right">Status</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {history.map(record => (
+                <tr key={record._id} className="hover:bg-white/[0.02]">
+                  <td className="p-4 text-white font-medium whitespace-nowrap">{record.date}</td>
+                  <td className="p-4 font-mono text-primary font-bold whitespace-nowrap">{Math.floor((record.totalMinutes || 0) / 60)}h {(record.totalMinutes || 0) % 60}m</td>
+                  <td className="p-4 text-gray-400 text-xs whitespace-nowrap">{record.sessions?.length || 0} sessions</td>
+                  <td className="p-4 text-right whitespace-nowrap"><span className="px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">Present</span></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
 
       {/* Leave Modal */}
@@ -280,7 +282,7 @@ const Attendance = () => {
             </div>
 
             <form onSubmit={handleLeaveSubmit} className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs text-gray-400 mb-1">From Date</label>
                   <input type="date" required value={leaveForm.fromDate} onChange={e => setLeaveForm({ ...leaveForm, fromDate: e.target.value })} className="w-full p-2 bg-background border border-border rounded-lg text-white" />

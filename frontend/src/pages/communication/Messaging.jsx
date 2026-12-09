@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
-import { Send, Search, MoreVertical, Phone, Video, Paperclip, CheckCheck, Loader2, MessageSquare } from 'lucide-react';
+import { Send, Search, MoreVertical, Phone, Video, Paperclip, CheckCheck, Loader2, MessageSquare, ArrowLeft } from 'lucide-react';
 import api from '../../api/axios';
 import { useAuth } from '../../context/AuthContext';
 import { useSocket } from '../../context/SocketContext';
@@ -17,6 +17,7 @@ const Messaging = () => {
   const [inputText, setInputText] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [contactPreviews, setContactPreviews] = useState({});
+  const [mobileShowChat, setMobileShowChat] = useState(false);
 
   const messagesEndRef = useRef(null);
 
@@ -96,6 +97,7 @@ const Messaging = () => {
   // Switch active contact
   const handleSelectContact = (contact) => {
     setActiveContact(contact);
+    setMobileShowChat(true);
     // Clear unread badge for selected contact
     setContactPreviews((prev) => ({
       ...prev,
@@ -204,9 +206,13 @@ const Messaging = () => {
   );
 
   return (
-    <div className="h-[calc(100vh-8rem)] flex bg-surface border border-border rounded-2xl overflow-hidden shadow-2xl">
-      {/* LEFT PANE: Contact List */}
-      <div className="w-80 border-r border-border flex flex-col bg-background/50">
+    <div className="h-[calc(100dvh-6.25rem)] lg:h-[calc(100vh-5rem)] flex bg-surface border border-border rounded-2xl overflow-hidden shadow-2xl">
+      {/* LEFT PANE: Contact List (hidden on mobile when chat is active) */}
+      <div
+        className={`${
+          mobileShowChat ? 'hidden md:flex' : 'flex'
+        } w-full md:w-72 lg:w-80 border-r border-border flex-col bg-background/50 shrink-0`}
+      >
         <div className="p-4 border-b border-border">
           <h2 className="text-lg font-bold text-white mb-3 flex items-center gap-2">
             <MessageSquare size={20} className="text-primary shrink-0" /> Messaging Hub
@@ -281,22 +287,34 @@ const Messaging = () => {
         </div>
       </div>
 
-      {/* RIGHT PANE: Chat Window */}
-      <div className="flex-1 flex flex-col bg-background">
+      {/* RIGHT PANE: Chat Window (hidden on mobile until contact tapped) */}
+      <div
+        className={`${
+          mobileShowChat ? 'flex' : 'hidden md:flex'
+        } flex-1 flex-col bg-background min-w-0`}
+      >
         {activeContact ? (
           <>
             {/* Chat Header */}
-            <div className="p-4 border-b border-border flex justify-between items-center bg-surface/50 backdrop-blur-sm shrink-0">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-full bg-accent/20 flex items-center justify-center text-accent font-bold shrink-0">
+            <div className="p-3 sm:p-4 border-b border-border flex justify-between items-center bg-surface/50 backdrop-blur-sm shrink-0 gap-2">
+              <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => setMobileShowChat(false)}
+                  aria-label="Back to contacts"
+                  className="md:hidden p-1.5 -ml-1 rounded-lg text-gray-300 hover:text-white hover:bg-white/10 shrink-0 cursor-pointer"
+                >
+                  <ArrowLeft size={18} />
+                </button>
+                <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-accent/20 flex items-center justify-center text-accent font-bold shrink-0">
                   {activeContact.name ? activeContact.name.charAt(0).toUpperCase() : '?'}
                 </div>
-                <div>
-                  <h2 className="text-sm font-bold text-white">{activeContact.name}</h2>
-                  <p className="text-xs text-primary capitalize">{activeContact.role || 'Team Member'}</p>
+                <div className="min-w-0">
+                  <h2 className="text-sm font-bold text-white truncate">{activeContact.name}</h2>
+                  <p className="text-xs text-primary capitalize truncate">{activeContact.role || 'Team Member'}</p>
                 </div>
               </div>
-              <div className="flex items-center gap-3 text-gray-400">
+              <div className="flex items-center gap-1 sm:gap-3 text-gray-400 shrink-0">
                 <button type="button" title="Voice Call" className="p-2 hover:text-white hover:bg-white/5 rounded-lg transition-colors shrink-0">
                   <Phone size={18} className="shrink-0" />
                 </button>
@@ -310,7 +328,7 @@ const Messaging = () => {
             </div>
 
             {/* Messages Area */}
-            <div className="flex-1 overflow-y-auto p-6 space-y-4 custom-scrollbar">
+            <div className="flex-1 overflow-y-auto p-3.5 sm:p-6 space-y-4 custom-scrollbar">
               {loadingMessages ? (
                 <div className="flex flex-col items-center justify-center h-full text-gray-400 text-xs gap-2">
                   <Loader2 className="w-6 h-6 animate-spin text-primary" />
@@ -333,7 +351,7 @@ const Messaging = () => {
                       className={`flex ${isMe ? 'justify-end' : 'justify-start'}`}
                     >
                       <div
-                        className={`max-w-[70%] rounded-2xl px-4 py-2.5 shadow-md ${
+                        className={`max-w-[85%] sm:max-w-[70%] rounded-2xl px-3.5 sm:px-4 py-2.5 shadow-md ${
                           isMe
                             ? 'bg-primary text-white rounded-br-sm'
                             : 'bg-surface border border-border text-gray-200 rounded-bl-sm'
@@ -357,12 +375,12 @@ const Messaging = () => {
             </div>
 
             {/* Input Area */}
-            <div className="p-4 bg-surface border-t border-border shrink-0">
-              <form onSubmit={handleSendMessage} className="flex items-center gap-3">
+            <div className="p-3 sm:p-4 bg-surface border-t border-border shrink-0">
+              <form onSubmit={handleSendMessage} className="flex items-center gap-2 sm:gap-3">
                 <button
                   type="button"
                   title="Attach file"
-                  className="text-gray-400 hover:text-white p-2 hover:bg-white/5 rounded-lg transition-colors shrink-0"
+                  className="hidden sm:inline-flex text-gray-400 hover:text-white p-2 hover:bg-white/5 rounded-lg transition-colors shrink-0"
                 >
                   <Paperclip size={20} className="shrink-0" />
                 </button>
@@ -371,7 +389,7 @@ const Messaging = () => {
                   value={inputText}
                   onChange={(e) => setInputText(e.target.value)}
                   placeholder={`Message ${activeContact.name}...`}
-                  className="flex-1 bg-background border border-border rounded-xl px-4 py-2.5 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-primary transition-colors"
+                  className="flex-1 min-w-0 bg-background border border-border rounded-xl px-3.5 sm:px-4 py-2.5 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-primary transition-colors"
                 />
                 <button
                   type="submit"

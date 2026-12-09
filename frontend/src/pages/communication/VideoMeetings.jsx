@@ -603,9 +603,9 @@ const VideoMeetings = () => {
   // ==========================================
   if (activeRoom) {
     return (
-      <div className="h-[calc(100vh-5.5rem)] flex flex-col bg-[#0B0F19] -m-6 rounded-2xl overflow-hidden border border-border select-none">
+      <div className="h-[calc(100dvh-5.75rem)] lg:h-[calc(100dvh-4rem)] flex flex-col bg-[#0B0F19] -mx-1 sm:mx-0 lg:-m-4 rounded-2xl overflow-hidden border border-border select-none">
         {/* Top Control Bar */}
-        <div className="bg-surface/90 border-b border-border px-5 py-3 flex flex-wrap items-center justify-between gap-4 shrink-0 shadow-md z-20 backdrop-blur-md">
+        <div className="bg-surface/90 border-b border-border px-3 sm:px-5 py-2.5 sm:py-3 flex flex-wrap items-center justify-between gap-2 sm:gap-4 shrink-0 shadow-md z-20 backdrop-blur-md">
           {/* Left: Meeting Info */}
           <div className="flex items-center gap-3">
             <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
@@ -699,9 +699,9 @@ const VideoMeetings = () => {
             )}
           </div>
 
-          {/* Right: In-Call Live Chat Drawer */}
+          {/* Right: In-Call Live Chat Drawer (Overlay on mobile, side panel on md+) */}
           {isChatOpen && (
-            <div className="w-80 sm:w-96 bg-surface border-l border-border flex flex-col shrink-0 z-20 animate-in slide-in-from-right duration-200">
+            <div className="absolute inset-0 md:static md:w-80 lg:w-96 bg-surface border-l border-border flex flex-col shrink-0 z-20 animate-in slide-in-from-right duration-200">
               {/* Chat Header */}
               <div className="p-4 border-b border-border flex items-center justify-between">
                 <h3 className="text-sm font-bold text-white flex items-center gap-2">
@@ -768,7 +768,7 @@ const VideoMeetings = () => {
         </div>
 
         {/* Bottom Google Meet Controls Bar */}
-        <div className="bg-surface/95 border-t border-border px-6 py-4 flex items-center justify-center gap-3 sm:gap-4 shrink-0 shadow-2xl backdrop-blur-md z-30">
+        <div className="bg-surface/95 border-t border-border px-3 sm:px-6 py-3 sm:py-4 flex items-center justify-center gap-2.5 sm:gap-4 shrink-0 shadow-2xl backdrop-blur-md z-30">
           {/* 1. Mic Button */}
           <button
             type="button"

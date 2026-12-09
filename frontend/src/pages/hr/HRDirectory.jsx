@@ -261,10 +261,10 @@ const HRDirectory = () => {
         </div>
 
         {/* 3 Tabs */}
-        <div className="flex border-b border-border">
+        <div className="flex border-b border-border overflow-x-auto custom-scrollbar">
           <button
             onClick={() => setActiveTab('directory')}
-            className={`px-6 py-3 font-medium text-sm flex items-center gap-2 border-b-2 transition-colors cursor-pointer ${
+            className={`px-4 sm:px-6 py-3 font-medium text-sm flex items-center gap-2 border-b-2 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
               activeTab === 'directory' ? 'border-primary text-primary' : 'border-transparent text-gray-400 hover:text-white'
             }`}
           >
@@ -272,7 +272,7 @@ const HRDirectory = () => {
           </button>
           <button
             onClick={() => setActiveTab('attendance')}
-            className={`px-6 py-3 font-medium text-sm flex items-center gap-2 border-b-2 transition-colors cursor-pointer ${
+            className={`px-4 sm:px-6 py-3 font-medium text-sm flex items-center gap-2 border-b-2 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
               activeTab === 'attendance' ? 'border-primary text-primary' : 'border-transparent text-gray-400 hover:text-white'
             }`}
           >
@@ -280,7 +280,7 @@ const HRDirectory = () => {
           </button>
           <button
             onClick={() => setActiveTab('leaves')}
-            className={`px-6 py-3 font-medium text-sm flex items-center gap-2 border-b-2 transition-colors cursor-pointer ${
+            className={`px-4 sm:px-6 py-3 font-medium text-sm flex items-center gap-2 border-b-2 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
               activeTab === 'leaves' ? 'border-primary text-primary' : 'border-transparent text-gray-400 hover:text-white'
             }`}
           >
@@ -483,8 +483,8 @@ const HRDirectory = () => {
             </div>
           ) : viewMode === 'list' ? (
             /* --- 1. LIST / TABLE VIEW --- */
-            <div className="bg-surface border border-border rounded-2xl shadow-xl overflow-hidden">
-              <table className="w-full text-left text-sm">
+            <div className="bg-surface border border-border rounded-2xl shadow-xl overflow-x-auto">
+              <table className="w-full text-left text-sm min-w-[600px]">
                 <thead className="bg-background text-gray-400 text-xs uppercase border-b border-border">
                   <tr>
                     <th className="p-4">Member</th>
