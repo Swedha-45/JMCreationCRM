@@ -26,7 +26,7 @@ export const SocketProvider = ({ children }) => {
       import.meta.env.VITE_SOCKET_URL ||
       (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
         ? 'http://localhost:5000'
-        : 'https://jmcreationcrm-1.onrender.com');
+        : 'https://jmcreationcrm.onrender.com');
 
     const newSocket = io(SOCKET_URL, {
       transports: ['websocket', 'polling'],

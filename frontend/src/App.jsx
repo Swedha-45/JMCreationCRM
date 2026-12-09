@@ -1,3 +1,4 @@
+import { Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { SocketProvider } from './context/SocketContext';
@@ -5,41 +6,46 @@ import ProtectedRoute from './components/ProtectedRoute';
 import Layout from './components/Layout';
 
 // Auth Pages
-import Login from './pages/Login';
-import Unauthorized from './pages/Unauthorized';
+const Login = lazy(() => import('./pages/Login'));
+const Unauthorized = lazy(() => import('./pages/Unauthorized'));
 
 // Client Dashboard
-import ClientDashboard from './pages/client/ClientDashboard';
+const ClientDashboard = lazy(() => import('./pages/client/ClientDashboard'));
 
 // Core Workspace
-import Overview from './pages/core/Overview';
-import InboxAlerts from './pages/core/InboxAlerts';
-import PersonalTodo from './pages/core/PersonalTodo';
-import Analytics from './pages/core/Analytics';
+const Overview = lazy(() => import('./pages/core/Overview'));
+const InboxAlerts = lazy(() => import('./pages/core/InboxAlerts'));
+const PersonalTodo = lazy(() => import('./pages/core/PersonalTodo'));
+const Analytics = lazy(() => import('./pages/core/Analytics'));
 
 // Communication Hub
-import Calendar from './pages/communication/Calendar';
-import Messaging from './pages/communication/Messaging';
-import Calls from './pages/communication/Calls';
-import VideoMeetings from './pages/communication/VideoMeetings';
+const Calendar = lazy(() => import('./pages/communication/Calendar'));
+const Messaging = lazy(() => import('./pages/communication/Messaging'));
+const Calls = lazy(() => import('./pages/communication/Calls'));
+const VideoMeetings = lazy(() => import('./pages/communication/VideoMeetings'));
 
 // HR & Team
-import Attendance from './pages/hr/Attendance';
-import HRDirectory from './pages/hr/HRDirectory';
-import InternshipHub from './pages/hr/InternshipHub';
+const Attendance = lazy(() => import('./pages/hr/Attendance'));
+const HRDirectory = lazy(() => import('./pages/hr/HRDirectory'));
+const InternshipHub = lazy(() => import('./pages/hr/InternshipHub'));
 
 // Projects & Ops
-import ProjectProgress from './pages/projects/ProjectProgress';
-import ProjectTracking from './pages/projects/ProjectTracking';
-
+const ProjectProgress = lazy(() => import('./pages/projects/ProjectProgress'));
+const ProjectTracking = lazy(() => import('./pages/projects/ProjectTracking'));
 
 // Support & Finance
-import Tickets from './pages/support/Tickets';
-import Contracts from './pages/support/Contracts';
-import ClientPortal from './pages/support/ClientPortal';
+const Tickets = lazy(() => import('./pages/support/Tickets'));
+const Contracts = lazy(() => import('./pages/support/Contracts'));
+const ClientPortal = lazy(() => import('./pages/support/ClientPortal'));
 
 // System
-import MyProfile from './pages/system/MyProfile';
+const MyProfile = lazy(() => import('./pages/system/MyProfile'));
+
+const PageLoader = () => (
+  <div className="min-h-screen bg-background flex items-center justify-center">
+    <div className="w-8 h-8 border-2 border-primary/30 border-t-primary rounded-full animate-spin" />
+  </div>
+);
 
 // Smart Root Redirect based on user role
 const RootRedirect = () => {
@@ -55,6 +61,7 @@ function App() {
     <AuthProvider>
       <SocketProvider>
         <BrowserRouter>
+          <Suspense fallback={<PageLoader />}>
           <Routes>
           {/* Public Routes */}
           <Route path="/login" element={<Login />} />
@@ -109,6 +116,7 @@ function App() {
           {/* Catch-all Fallback */}
           <Route path="*" element={<RootRedirect />} />
         </Routes>
+          </Suspense>
       </BrowserRouter>
       </SocketProvider>
     </AuthProvider>

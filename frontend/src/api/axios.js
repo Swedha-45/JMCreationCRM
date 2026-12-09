@@ -1,8 +1,16 @@
 import axios from 'axios';
 
-// Create a custom instance of axios
+// Create a custom instance of axios (auto-selects local backend vs Render backend)
+const isLocalHost =
+  typeof window !== 'undefined' &&
+  (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+
+const API_BASE_URL =
+  import.meta.env.VITE_API_URL ||
+  (isLocalHost ? 'http://localhost:5000/api' : 'https://jmcreationcrm.onrender.com/api');
+
 const api = axios.create({
-  baseURL: 'https://jmcreationcrm.onrender.com/api', //'http://localhost:5000/api', Make sure your backend is running on port 5000
+  baseURL: API_BASE_URL,
   headers: {
     'Content-Type': 'application/json',
   },

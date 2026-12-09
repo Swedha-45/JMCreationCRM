@@ -20,7 +20,7 @@ const server = http.createServer(app);
 
 // 4. CORS Configuration (Allows Localhost and Render Deployments)
 const allowedOrigins = [
-  //'http://localhost:5173',
+  'http://localhost:5173',
   'https://jmcreationcrm-1.onrender.com',
   'https://jmcreationcrm.onrender.com',
   process.env.FRONTEND_URL,
