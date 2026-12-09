@@ -5,7 +5,7 @@ const bcrypt = require('bcryptjs');
 const User = require('../models/User');
 const { protect, authorize } = require('../middleware/authMiddleware');
 const { sendWelcomeEmail } = require('../utils/sendEmail');
-const { getUsers, inviteUser, deleteUser, resetUserPassword } = require('../controllers/userController');
+const { getUsers, inviteUser, deleteUser } = require('../controllers/userController');
 const { updateProfile, changePassword } = require('../controllers/authController');
 
 
@@ -137,7 +137,6 @@ router.post('/invite', protect, authorize('director'), async (req, res) => {
 // ... existing routes ...
 router.put('/profile', protect, updateProfile);
 router.put('/change-password', protect, changePassword);
-router.put('/:id/reset-password', protect, authorize('director'), resetUserPassword);
 router.delete('/:id', protect, authorize('director'), deleteUser);
 
 module.exports = router;

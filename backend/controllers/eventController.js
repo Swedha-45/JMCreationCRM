@@ -5,12 +5,19 @@ exports.createEvent = async (req, res) => {
     try {
         const event = await Event.create({ ...req.body, createdBy: req.user.id });
 
-        // Auto-Trigger: Create a Notification document for every attendee
-        if (event.attendees && event.attendees.length > 0) {
+        // Auto-Trigger: Create a Notification document for every attendee (and creator if solo event)
+        const targetIds = new Set(
+            (Array.isArray(event.attendees) ? event.attendees : []).map((id) => String(id))
+        );
+        if (targetIds.size === 0 && req.user?.id) {
+            targetIds.add(String(req.user.id));
+        }
+
+        if (targetIds.size > 0) {
             try {
-                const notifications = event.attendees.map(attendeeId => ({
+                const notifications = Array.from(targetIds).map((attendeeId) => ({
                     user: attendeeId,
-                    title: `New Meeting: ${event.title}`,
+                    title: `New Meeting Scheduled: ${event.title}`,
                     message: `You have been invited to "${event.title}" scheduled at ${event.time || ''}.`,
                     type: 'meeting',
                     isRead: false,
@@ -64,6 +71,21 @@ exports.updateEvent = async (req, res) => {
         )
             .populate('attendees', 'name email')
             .populate('createdBy', 'name');
+
+        if (updatedEvent && Array.isArray(updatedEvent.attendees) && updatedEvent.attendees.length > 0) {
+            try {
+                const notifications = updatedEvent.attendees.map((att) => ({
+                    user: att._id || att,
+                    title: `Meeting Updated: ${updatedEvent.title}`,
+                    message: `"${updatedEvent.title}" was updated (${updatedEvent.time || ''}).`,
+                    type: 'meeting',
+                    isRead: false,
+                }));
+                await Notification.insertMany(notifications);
+            } catch (notifErr) {
+                console.error('Failed to notify attendees on event update:', notifErr.message);
+            }
+        }
 
         res.status(200).json({ success: true, data: updatedEvent });
     } catch (error) {

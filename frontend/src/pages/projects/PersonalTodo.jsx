@@ -166,13 +166,13 @@ const PersonalTodo = () => {
       {/* 1. Header with View Toggle & Create Task Button */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-white tracking-tight">Personal ToDo</h1>
+          <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight">Personal ToDo</h1>
           <p className="text-gray-400 text-sm mt-1">
             Organize, prioritize, and track all your sprint deliverables.
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
           {/* View Mode Toggle Switch */}
           <div className="bg-surface border border-border p-1 rounded-xl flex items-center gap-1">
             <button
@@ -285,43 +285,45 @@ const PersonalTodo = () => {
             return (
               <div
                 key={task._id}
-                className="bg-surface border border-border rounded-xl p-4 flex items-center gap-4 hover:border-primary/40 transition-colors group"
+                className="bg-surface border border-border rounded-xl p-4 flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4 hover:border-primary/40 transition-colors group"
               >
-                {/* Left side: Checkbox */}
-                <button
-                  type="button"
-                  onClick={() => toggleTaskStatus(task)}
-                  className="shrink-0 focus:outline-none transition-transform active:scale-90"
-                  aria-label={isCompleted ? 'Mark as incomplete' : 'Mark as complete'}
-                >
-                  {isCompleted ? (
-                    <CheckCircle2
-                      size={22}
-                      className="text-emerald-400 fill-emerald-400/20"
-                    />
-                  ) : (
-                    <div className="w-5 h-5 rounded-full border-2 border-gray-600 group-hover:border-primary transition-colors" />
-                  )}
-                </button>
-
-                {/* Middle: Task title */}
-                <div className="flex-1 min-w-0">
-                  <p
-                    className={`text-sm font-medium truncate ${
-                      isCompleted ? 'line-through text-gray-500' : 'text-white'
-                    }`}
+                <div className="flex items-start sm:items-center gap-3.5 flex-1 min-w-0">
+                  {/* Left side: Checkbox */}
+                  <button
+                    type="button"
+                    onClick={() => toggleTaskStatus(task)}
+                    className="shrink-0 mt-0.5 sm:mt-0 focus:outline-none transition-transform active:scale-90 cursor-pointer"
+                    aria-label={isCompleted ? 'Mark as incomplete' : 'Mark as complete'}
                   >
-                    {task.title}
-                  </p>
-                  {task.description && (
-                    <p className="text-xs text-gray-500 truncate mt-0.5">
-                      {task.description}
+                    {isCompleted ? (
+                      <CheckCircle2
+                        size={22}
+                        className="text-emerald-400 fill-emerald-400/20"
+                      />
+                    ) : (
+                      <div className="w-5 h-5 rounded-full border-2 border-gray-600 group-hover:border-primary transition-colors" />
+                    )}
+                  </button>
+
+                  {/* Middle: Task title */}
+                  <div className="flex-1 min-w-0">
+                    <p
+                      className={`text-sm font-medium break-words sm:truncate ${
+                        isCompleted ? 'line-through text-gray-500' : 'text-white'
+                      }`}
+                    >
+                      {task.title}
                     </p>
-                  )}
+                    {task.description && (
+                      <p className="text-xs text-gray-500 break-words sm:truncate mt-0.5">
+                        {task.description}
+                      </p>
+                    )}
+                  </div>
                 </div>
 
                 {/* Right side tags: Priority and Date */}
-                <div className="flex items-center gap-3 shrink-0 ml-auto">
+                <div className="flex flex-wrap items-center gap-2 sm:gap-3 shrink-0 pl-8 sm:pl-0 sm:ml-auto">
                   {/* Priority Tag */}
                   <span
                     className={`text-[11px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-md border ${priorityInfo.className}`}

@@ -1,7 +1,9 @@
-import { useEffect } from 'react';
-import { NavLink } from 'react-router-dom';
+import { useEffect, useState, useCallback } from 'react';
+import { NavLink, useLocation } from 'react-router-dom';
 import { motion, useReducedMotion } from 'framer-motion';
 import { useAuth } from '../context/AuthContext';
+import { useSocket } from '../context/SocketContext';
+import api from '../api/axios';
 import {
   LayoutDashboard, MessageSquare, Inbox, CheckSquare, BarChart3,
   Calendar, Phone, Video, Clock, Users, Briefcase, Kanban,
@@ -10,7 +12,46 @@ import {
 
 const Sidebar = ({ isOpen = false, onClose }) => {
   const { user, logout } = useAuth();
+  const { socket } = useSocket();
+  const location = useLocation();
   const shouldReduceMotion = useReducedMotion();
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  const fetchUnreadCount = useCallback(async () => {
+    if (!user || !['director', 'employee', 'intern'].includes(user.role)) return;
+    try {
+      const res = await api.get('/notifications/unread-count');
+      setUnreadCount(Number(res.data?.count) || 0);
+    } catch {
+      // Fail silently in sidebar badge
+    }
+  }, [user]);
+
+  useEffect(() => {
+    fetchUnreadCount();
+  }, [fetchUnreadCount, location.pathname]);
+
+  useEffect(() => {
+    if (!user || !['director', 'employee', 'intern'].includes(user.role)) return;
+    const handleUpdate = () => fetchUnreadCount();
+    window.addEventListener('notificationsUpdated', handleUpdate);
+    const interval = setInterval(fetchUnreadCount, 30000);
+    return () => {
+      window.removeEventListener('notificationsUpdated', handleUpdate);
+      clearInterval(interval);
+    };
+  }, [user, fetchUnreadCount]);
+
+  useEffect(() => {
+    if (!socket || !user || !['director', 'employee', 'intern'].includes(user.role)) return;
+    const handleNewNotification = () => {
+      fetchUnreadCount();
+    };
+    socket.on('newNotification', handleNewNotification);
+    return () => {
+      socket.off('newNotification', handleNewNotification);
+    };
+  }, [socket, user, fetchUnreadCount]);
 
   // Close drawer on Escape key when open on mobile
   useEffect(() => {
@@ -143,7 +184,12 @@ const Sidebar = ({ isOpen = false, onClose }) => {
                   }
                 >
                   <span className="shrink-0 flex items-center justify-center">{item.icon}</span>
-                  <span className="truncate">{item.name}</span>
+                  <span className="truncate flex-1">{item.name}</span>
+                  {item.path === '/inbox' && unreadCount > 0 && (
+                    <span className="ml-auto min-w-[20px] h-5 px-1.5 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center shadow-[0_0_10px_rgba(239,68,68,0.5)] shrink-0">
+                      {unreadCount > 99 ? '99+' : unreadCount}
+                    </span>
+                  )}
                 </NavLink>
               </motion.div>
             );

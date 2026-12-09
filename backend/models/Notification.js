@@ -16,12 +16,16 @@ const notificationSchema = new mongoose.Schema({
     },
     type: {
         type: String,
-        enum: ['meeting', 'task', 'system'],
+        enum: ['task', 'meeting', 'message', 'project', 'system', 'invoice'],
         default: 'system',
     },
     isRead: {
         type: Boolean,
         default: false,
+    },
+    createdAt: {
+        type: Date,
+        default: Date.now,
     },
 }, { timestamps: true });
 

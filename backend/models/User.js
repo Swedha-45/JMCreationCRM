@@ -27,6 +27,17 @@ const userSchema = new mongoose.Schema({
   },
   whatsappNumber: {
     type: String,
+    default: '',
+  },
+  githubUrl: {
+    type: String,
+    default: '',
+    trim: true,
+  },
+  linkedinId: {
+    type: String,
+    default: '',
+    trim: true,
   },
 }, { timestamps: true });
 

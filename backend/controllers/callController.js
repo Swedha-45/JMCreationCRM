@@ -1,12 +1,28 @@
 const CallLog = require('../models/CallLog');
 
+// @desc    Get all call logs across all clients
+// @route   GET /api/calls
+exports.getAllCalls = async (req, res) => {
+    try {
+        const calls = await CallLog.find()
+            .populate('clientId', 'companyName contactPerson phone division')
+            .populate('loggedBy', 'name email role')
+            .sort({ createdAt: -1 });
+        res.status(200).json({ success: true, count: calls.length, data: calls });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
 exports.addCallLog = async (req, res) => {
     try {
         const call = await CallLog.create({
             ...req.body,
             loggedBy: req.user.id
         });
-        const populatedCall = await CallLog.findById(call._id).populate('loggedBy', 'name');
+        const populatedCall = await CallLog.findById(call._id)
+            .populate('clientId', 'companyName contactPerson phone division')
+            .populate('loggedBy', 'name');
         res.status(201).json({ success: true, data: populatedCall || call });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });

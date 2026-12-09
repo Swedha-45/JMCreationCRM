@@ -6,6 +6,7 @@ const {
   getClients,
   updateClient,
   addService,
+  updateService,
   deleteClient,
 } = require('../controllers/clientController');
 
@@ -23,5 +24,8 @@ router.route('/:id')
 
 router.route('/:id/service')
   .put(addService);
+
+router.route('/:id/service/:serviceId')
+  .put(updateService);
 
 module.exports = router;

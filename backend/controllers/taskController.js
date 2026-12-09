@@ -1,4 +1,5 @@
 const Task = require('../models/Task');
+const Notification = require('../models/Notification');
 
 // @desc    Create a new task
 exports.createTask = async (req, res) => {
@@ -12,6 +13,23 @@ exports.createTask = async (req, res) => {
             assignedTo,
             assignedBy: req.user.id,
         });
+
+        // Auto-Trigger: Create Notification for the assigned user/intern
+        if (assignedTo) {
+            try {
+                await Notification.create({
+                    user: assignedTo,
+                    title: `New Task Assigned: ${task.title}`,
+                    message: task.description
+                        ? `You have been assigned "${task.title}" — ${task.description}`
+                        : `You have been assigned a new task: "${task.title}".`,
+                    type: 'task',
+                    isRead: false,
+                });
+            } catch (notifErr) {
+                console.error('Failed to auto-create task notification:', notifErr.message);
+            }
+        }
 
         res.status(201).json({ success: true, data: task });
     } catch (error) {

@@ -14,7 +14,7 @@ const projectSchema = new mongoose.Schema(
     },
     stage: {
       type: String,
-      enum: ['Development', 'Testing', 'Deployment', 'Completed'],
+      enum: ['Development', 'Testing', 'Deployment', 'Completed', 'Cancelled'],
       default: 'Development',
     },
     assignedTeam: [
@@ -35,6 +35,20 @@ const projectSchema = new mongoose.Schema(
     },
     deadline: {
       type: Date,
+    },
+    cancellationReason: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    cancelledAt: {
+      type: Date,
+      default: null,
+    },
+    cancelledBy: {
+      type: String,
+      default: '',
+      trim: true,
     },
   },
   { timestamps: true }

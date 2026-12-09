@@ -5,6 +5,8 @@ const dotenv = require('dotenv');
 const path = require('path');
 const connectDB = require('./config/db');
 const Message = require('./models/Message');
+const Notification = require('./models/Notification');
+const User = require('./models/User');
 
 // 1. Load environment variables FIRST
 dotenv.config();
@@ -38,7 +40,7 @@ app.use(cors({
   credentials: true
 }));
 
-app.use(express.json());
+app.use(express.json({ limit: '10mb' }));
 
 // 5. Initialize Socket.io
 const io = require('socket.io')(server, {
@@ -89,6 +91,25 @@ io.on('connection', (socket) => {
       io.to(String(receiver)).emit('receiveMessage', messagePayload);
       // Also emit back to sender (for multi-tab sync / confirmation)
       io.to(String(sender)).emit('receiveMessage', messagePayload);
+
+      // Auto-Trigger: Create Inbox Notification for the message receiver
+      if (String(sender) !== String(receiver)) {
+        try {
+          const senderUser = await User.findById(sender).select('name');
+          const senderName = senderUser?.name || 'Team Member';
+          const preview = text.length > 120 ? `${text.slice(0, 117)}...` : text;
+          const notif = await Notification.create({
+            user: receiver,
+            title: `New Message from ${senderName}`,
+            message: preview,
+            type: 'message',
+            isRead: false,
+          });
+          io.to(String(receiver)).emit('newNotification', notif);
+        } catch (notifErr) {
+          console.error('Error creating message notification:', notifErr.message);
+        }
+      }
     } catch (error) {
       console.error('Error handling sendMessage socket event:', error.message);
     }
@@ -212,6 +233,8 @@ const notificationRoutes = require('./routes/notificationRoutes');
 const ticketRoutes = require('./routes/ticketRoutes');
 const internRoutes = require('./routes/internRoutes');
 const projectRoutes = require('./routes/projectRoutes');
+const contractRoutes = require('./routes/contractRoutes');
+const leaveRoutes = require('./routes/leaveRoutes');
 const { initReminderEngine } = require('./utils/reminderEngine');
 
 // Serve Assets (Logos)
@@ -235,6 +258,8 @@ app.use('/api/notifications', notificationRoutes);
 app.use('/api/tickets', ticketRoutes);
 app.use('/api/interns', internRoutes);
 app.use('/api/projects', projectRoutes);
+app.use('/api/contracts', contractRoutes);
+app.use('/api/leaves', leaveRoutes);
 
 // 7. Start the Server & Automation Engines
 const PORT = process.env.PORT || 5000;

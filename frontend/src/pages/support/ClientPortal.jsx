@@ -3,7 +3,7 @@ import api from '../../api/axios';
 import {
   Building2, User, Mail, Phone, Plus, Search, FileText,
   ChevronDown, ChevronUp, RefreshCw, AlertCircle, Briefcase,
-  Clock, IndianRupee, Layers, Calendar, ExternalLink, Download, X, Loader2, Trash2, Pencil
+  Clock, IndianRupee, Layers, Calendar, ExternalLink, Download, X, Loader2, Trash2, Pencil, Ban
 } from 'lucide-react';
 import AddClientModal from './AddClientModal';
 import GenerateInvoiceModal from './GenerateInvoiceModal';
@@ -49,6 +49,12 @@ const ClientPortal = () => {
   const [selectedServiceForInvoice, setSelectedServiceForInvoice] = useState(null);
   const [refreshDocsKey, setRefreshDocsKey] = useState(0);
 
+  // Client Order / Service Cancellation Reason Modal
+  const [cancelOrderTarget, setCancelOrderTarget] = useState(null); // { clientId, companyName, service }
+  const [cancelReasonText, setCancelReasonText] = useState('');
+  const [cancelOrderError, setCancelOrderError] = useState('');
+  const [savingOrderCancel, setSavingOrderCancel] = useState(false);
+
   useEffect(() => {
     fetchInitialData();
   }, []);
@@ -64,7 +70,7 @@ const ClientPortal = () => {
 
       setClients(clientsRes.data?.data || []);
       const internsData = internsRes.data?.data || [];
-      setInterns(internsData.filter((u) => u.role === 'intern'));
+      setInterns(internsData.filter((u) => ['intern', 'employee', 'director'].includes(u.role)));
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to load data.');
     } finally {
@@ -97,6 +103,52 @@ const ClientPortal = () => {
     if (e) e.stopPropagation();
     setEditingClient(client);
     setIsAddClientOpen(true);
+  };
+
+  // Reassign personInCharge on a client service
+  const handleReassignService = async (clientId, serviceId, newUserId) => {
+    try {
+      const res = await api.put(`/clients/${clientId}/service/${serviceId}`, {
+        personInCharge: newUserId || null,
+      });
+      if (res.data?.data) {
+        handleClientUpdated(res.data.data);
+      }
+    } catch (err) {
+      alert(err.response?.data?.message || 'Failed to reassign service owner.');
+    }
+  };
+
+  // Confirm Client Order / Service Cancellation with mandatory reason
+  const handleConfirmCancelOrder = async (e) => {
+    e.preventDefault();
+    if (!cancelOrderTarget) return;
+    if (!cancelReasonText.trim()) {
+      setCancelOrderError('Please enter the client cancellation reason for future reference.');
+      return;
+    }
+
+    setSavingOrderCancel(true);
+    setCancelOrderError('');
+    try {
+      const res = await api.put(
+        `/clients/${cancelOrderTarget.clientId}/service/${cancelOrderTarget.service._id}`,
+        {
+          status: 'Cancelled',
+          cancellationReason: cancelReasonText.trim(),
+          cancelledBy: 'Client',
+        }
+      );
+      if (res.data?.data) {
+        handleClientUpdated(res.data.data);
+      }
+      setCancelOrderTarget(null);
+      setCancelReasonText('');
+    } catch (err) {
+      setCancelOrderError(err.response?.data?.message || 'Failed to cancel order.');
+    } finally {
+      setSavingOrderCancel(false);
+    }
   };
 
   const handleAddService = async (updatedClient) => {
@@ -324,6 +376,7 @@ const ClientPortal = () => {
                   key={client._id}
                   client={client}
                   fin={fin}
+                  interns={interns}
                   isExpanded={isExpanded}
                   refreshDocsKey={refreshDocsKey}
                   onToggleDetails={() => toggleClientDetails(client._id)}
@@ -331,6 +384,12 @@ const ClientPortal = () => {
                   onOpenAddService={() => openAddServiceModal(client)}
                   onEditClient={(e) => openEditClientModal(client, e)}
                   onDeleteClient={() => handleDeleteClient(client._id)}
+                  onReassignService={(serviceId, userId) => handleReassignService(client._id, serviceId, userId)}
+                  onCancelService={(service) => {
+                    setCancelOrderTarget({ clientId: client._id, companyName: client.companyName, service });
+                    setCancelReasonText(service.cancellationReason || '');
+                    setCancelOrderError('');
+                  }}
                   isDeletingClient={deletingClientId === client._id}
                 />
               );
@@ -370,6 +429,78 @@ const ClientPortal = () => {
           onInvoiceGenerated={() => setRefreshDocsKey((k) => k + 1)}
         />
       )}
+
+      {/* Client Order Cancellation Reason Modal */}
+      {cancelOrderTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
+          onClick={() => setCancelOrderTarget(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-surface border border-rose-500/40 rounded-2xl w-full max-w-md shadow-2xl overflow-hidden"
+          >
+            <div className="flex items-center justify-between px-6 py-4 border-b border-border">
+              <div className="flex items-center gap-2.5 text-rose-400">
+                <Ban size={18} />
+                <div>
+                  <h3 className="text-base font-bold text-white">Cancel Client Order</h3>
+                  <p className="text-xs text-gray-400">
+                    {cancelOrderTarget.companyName} &bull; {cancelOrderTarget.service?.serviceName}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCancelOrderTarget(null)}
+                className="text-gray-400 hover:text-white cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <form onSubmit={handleConfirmCancelOrder} className="p-6 space-y-4">
+              {cancelOrderError && (
+                <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/30 text-red-400 text-xs">
+                  {cancelOrderError}
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-medium text-gray-300 mb-1.5">
+                  Client Cancellation Reason (Saved for future use) <span className="text-red-400">*</span>
+                </label>
+                <textarea
+                  rows={3}
+                  required
+                  value={cancelReasonText}
+                  onChange={(e) => setCancelReasonText(e.target.value)}
+                  placeholder="Note why the client cancelled this order (budget, timeline, scope change, etc.)..."
+                  className="w-full px-3 py-2 bg-background border border-border rounded-xl text-sm text-white resize-none"
+                />
+              </div>
+
+              <div className="flex justify-end gap-3 pt-2 border-t border-border">
+                <button
+                  type="button"
+                  onClick={() => setCancelOrderTarget(null)}
+                  className="px-4 py-2 rounded-xl border border-border text-gray-300 hover:text-white text-sm cursor-pointer"
+                >
+                  Keep Order
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingOrderCancel}
+                  className="px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-semibold text-sm flex items-center gap-2 disabled:opacity-50 cursor-pointer"
+                >
+                  {savingOrderCancel && <Loader2 size={14} className="animate-spin" />}
+                  Save Cancellation
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
@@ -377,6 +508,7 @@ const ClientPortal = () => {
 const ClientTableRow = ({
   client,
   fin,
+  interns = [],
   isExpanded,
   refreshDocsKey,
   onToggleDetails,
@@ -384,6 +516,8 @@ const ClientTableRow = ({
   onOpenAddService,
   onEditClient,
   onDeleteClient,
+  onReassignService,
+  onCancelService,
   isDeletingClient,
 }) => {
   const services = Array.isArray(client.services) ? client.services : [];
@@ -621,22 +755,86 @@ const ClientTableRow = ({
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
-              {services.map((service, i) => (
-                <div key={i} className="bg-surface border border-border p-4 rounded-xl">
-                  <div className="flex justify-between items-start mb-2">
-                    <span className="font-semibold text-white">{service.serviceName}</span>
-                    <span className="px-2 py-0.5 bg-primary/10 text-primary rounded text-[10px] uppercase font-semibold shrink-0">{service.status}</span>
+              {services.map((service, i) => {
+                const isCancelled = service.status === 'Cancelled';
+                return (
+                  <div
+                    key={service._id || i}
+                    className={`bg-surface border p-4 rounded-xl flex flex-col justify-between space-y-3 ${
+                      isCancelled ? 'border-rose-500/40' : 'border-border'
+                    }`}
+                  >
+                    <div>
+                      <div className="flex justify-between items-start gap-2 mb-2">
+                        <span className="font-semibold text-white">{service.serviceName}</span>
+                        <span
+                          className={`px-2 py-0.5 rounded text-[10px] uppercase font-semibold shrink-0 border ${
+                            isCancelled
+                              ? 'bg-rose-500/15 text-rose-400 border-rose-500/30'
+                              : 'bg-primary/10 text-primary border-primary/20'
+                          }`}
+                        >
+                          {service.status}
+                        </span>
+                      </div>
+
+                      {/* Reassign Person In Charge */}
+                      <div className="text-xs text-gray-400 mb-2">
+                        <label className="block text-[10px] uppercase tracking-wider text-gray-500 mb-1">
+                          Assigned To (Reassign)
+                        </label>
+                        <select
+                          value={service.personInCharge?._id || service.personInCharge || ''}
+                          onChange={(e) =>
+                            service._id && onReassignService(service._id, e.target.value)
+                          }
+                          className="w-full px-2.5 py-1.5 bg-background border border-border rounded-lg text-xs text-white focus:border-primary"
+                        >
+                          <option value="">Unassigned</option>
+                          {interns.map((member) => (
+                            <option key={member._id} value={member._id}>
+                              {member.name} ({member.role})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="flex justify-between text-xs mb-2">
+                        <span className="text-gray-400">Agreed: ₹{service.agreedPrice?.toLocaleString('en-IN')}</span>
+                        <span className="text-emerald-400">Paid: ₹{service.paidAmount?.toLocaleString('en-IN')}</span>
+                      </div>
+
+                      {/* Preserved Cancellation Reason for Future Reference */}
+                      {isCancelled && service.cancellationReason && (
+                        <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/25 text-[11px] text-rose-200 mb-2">
+                          <strong className="text-rose-400 block">Client Cancellation Note:</strong>
+                          <span>{service.cancellationReason}</span>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => onOpenInvoiceModal(service)}
+                        className="flex-1 py-2 bg-primary/10 text-primary hover:bg-primary/20 border border-primary/20 rounded-lg text-xs font-semibold transition-colors cursor-pointer"
+                      >
+                        Generate Invoice
+                      </button>
+                      {!isCancelled && service._id && (
+                        <button
+                          type="button"
+                          onClick={() => onCancelService(service)}
+                          title="Cancel Client Order & Record Reason"
+                          className="px-3 py-2 bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 border border-rose-500/25 rounded-lg text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer"
+                        >
+                          <Ban size={13} /> Cancel
+                        </button>
+                      )}
+                    </div>
                   </div>
-                  <div className="text-xs text-gray-400 mb-3">In Charge: <span className="text-white">{service.personInCharge?.name || 'Unassigned'}</span></div>
-                  <div className="flex justify-between text-xs mb-3">
-                    <span className="text-gray-400">Agreed: ₹{service.agreedPrice?.toLocaleString('en-IN')}</span>
-                    <span className="text-emerald-400">Paid: ₹{service.paidAmount?.toLocaleString('en-IN')}</span>
-                  </div>
-                  <button onClick={() => onOpenInvoiceModal(service)} className="w-full py-2 bg-primary/10 text-primary hover:bg-primary/20 border border-primary/20 rounded-lg text-xs font-semibold transition-colors">
-                    Generate Invoice
-                  </button>
-                </div>
-              ))}
+                );
+              })}
             </div>
 
             {/* SAVED DOCUMENTS / INVOICE HISTORY SECTION */}

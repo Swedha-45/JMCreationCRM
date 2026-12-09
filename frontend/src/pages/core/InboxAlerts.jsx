@@ -1,5 +1,8 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
 import api from '../../api/axios';
+import { useAuth } from '../../context/AuthContext';
+import { useSocket } from '../../context/SocketContext';
 import {
   Bell,
   Calendar,
@@ -9,21 +12,23 @@ import {
   Clock,
   Loader2,
   AlertCircle,
-  Inbox
+  Inbox,
+  FileText,
+  MessageSquare,
+  Layers
 } from 'lucide-react';
 
 const InboxAlerts = () => {
+  const navigate = useNavigate();
+  const { user } = useAuth();
+  const { socket } = useSocket();
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [filter, setFilter] = useState('all'); // 'all' | 'unread' | 'meeting'
+  const [filter, setFilter] = useState('all'); // 'all' | 'unread' | 'message' | 'project' | 'task' | 'meeting' | 'invoice'
   const [isMarkingAll, setIsMarkingAll] = useState(false);
 
-  useEffect(() => {
-    fetchNotifications();
-  }, []);
-
-  const fetchNotifications = async () => {
+  const fetchNotifications = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
@@ -34,21 +39,57 @@ const InboxAlerts = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  // Mark single notification as read
+  useEffect(() => {
+    fetchNotifications();
+  }, [fetchNotifications]);
+
+  // Real-time update when a new notification arrives via Socket.io
+  useEffect(() => {
+    if (!socket) return;
+    const handleNewNotif = (incoming) => {
+      if (incoming?._id) {
+        setNotifications((prev) =>
+          prev.some((n) => n._id === incoming._id) ? prev : [incoming, ...prev]
+        );
+      } else {
+        fetchNotifications();
+      }
+    };
+    socket.on('newNotification', handleNewNotif);
+    return () => {
+      socket.off('newNotification', handleNewNotif);
+    };
+  }, [socket, fetchNotifications]);
+
+  // Mark single notification as read & navigate to relevant page
   const handleCardClick = async (notif) => {
-    if (notif.isRead) return;
+    if (!notif.isRead) {
+      // Optimistically update local state
+      setNotifications(prev =>
+        prev.map(n => (n._id === notif._id ? { ...n, isRead: true } : n))
+      );
 
-    // Optimistically update local state
-    setNotifications(prev =>
-      prev.map(n => (n._id === notif._id ? { ...n, isRead: true } : n))
-    );
+      try {
+        await api.put(`/notifications/${notif._id}`);
+        window.dispatchEvent(new Event('notificationsUpdated'));
+      } catch (err) {
+        console.error('Failed to mark notification as read:', err);
+      }
+    }
 
-    try {
-      await api.put(`/notifications/${notif._id}`);
-    } catch (err) {
-      console.error('Failed to mark notification as read:', err);
+    // Navigate based on notification type
+    if (notif.type === 'task') {
+      navigate('/todo');
+    } else if (notif.type === 'meeting') {
+      navigate('/calendar');
+    } else if (notif.type === 'message') {
+      navigate('/messaging');
+    } else if (notif.type === 'project') {
+      navigate('/project-tracking');
+    } else if (notif.type === 'invoice') {
+      navigate(user?.role === 'client' ? '/my-portal' : '/client-portal');
     }
   };
 
@@ -62,6 +103,7 @@ const InboxAlerts = () => {
 
     try {
       await api.put('/notifications/read-all');
+      window.dispatchEvent(new Event('notificationsUpdated'));
     } catch (err) {
       console.error('Failed to mark all notifications as read:', err);
     } finally {
@@ -98,7 +140,11 @@ const InboxAlerts = () => {
   // Filtered List
   const filteredNotifications = notifications.filter(n => {
     if (filter === 'unread') return !n.isRead;
+    if (filter === 'message') return n.type === 'message';
+    if (filter === 'project') return n.type === 'project';
     if (filter === 'meeting') return n.type === 'meeting';
+    if (filter === 'task') return n.type === 'task';
+    if (filter === 'invoice') return n.type === 'invoice';
     return true;
   });
 
@@ -138,7 +184,7 @@ const InboxAlerts = () => {
       </div>
 
       {/* Filter Tabs */}
-      <div className="flex items-center gap-2 border-b border-border pb-3">
+      <div className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
         <button
           onClick={() => setFilter('all')}
           className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
@@ -160,6 +206,36 @@ const InboxAlerts = () => {
           Unread ({unreadCount})
         </button>
         <button
+          onClick={() => setFilter('message')}
+          className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+            filter === 'message'
+              ? 'bg-primary text-white'
+              : 'bg-surface/50 text-gray-400 hover:text-white border border-border'
+          }`}
+        >
+          Messages ({notifications.filter(n => n.type === 'message').length})
+        </button>
+        <button
+          onClick={() => setFilter('project')}
+          className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+            filter === 'project'
+              ? 'bg-primary text-white'
+              : 'bg-surface/50 text-gray-400 hover:text-white border border-border'
+          }`}
+        >
+          Projects ({notifications.filter(n => n.type === 'project').length})
+        </button>
+        <button
+          onClick={() => setFilter('task')}
+          className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+            filter === 'task'
+              ? 'bg-primary text-white'
+              : 'bg-surface/50 text-gray-400 hover:text-white border border-border'
+          }`}
+        >
+          Tasks ({notifications.filter(n => n.type === 'task').length})
+        </button>
+        <button
           onClick={() => setFilter('meeting')}
           className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
             filter === 'meeting'
@@ -168,6 +244,16 @@ const InboxAlerts = () => {
           }`}
         >
           Meetings ({notifications.filter(n => n.type === 'meeting').length})
+        </button>
+        <button
+          onClick={() => setFilter('invoice')}
+          className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+            filter === 'invoice'
+              ? 'bg-primary text-white'
+              : 'bg-surface/50 text-gray-400 hover:text-white border border-border'
+          }`}
+        >
+          Invoices ({notifications.filter(n => n.type === 'invoice').length})
         </button>
       </div>
 
@@ -208,7 +294,7 @@ const InboxAlerts = () => {
                 onClick={() => handleCardClick(notif)}
                 className={`group relative p-4 sm:p-5 rounded-2xl border transition-all cursor-pointer ${
                   isUnread
-                    ? 'bg-surface/90 border-primary/30 shadow-md shadow-primary/5 hover:border-primary/50'
+                    ? 'bg-surface/80 border-primary/40 shadow-md shadow-primary/10 hover:border-primary'
                     : 'bg-surface/40 border-border/80 hover:bg-surface/60 hover:border-border opacity-85 hover:opacity-100'
                 }`}
               >
@@ -220,6 +306,12 @@ const InboxAlerts = () => {
                         ? 'bg-teal-500/10 border-teal-500/20 text-teal-400'
                         : notif.type === 'task'
                         ? 'bg-indigo-500/10 border-indigo-500/20 text-indigo-400'
+                        : notif.type === 'message'
+                        ? 'bg-sky-500/10 border-sky-500/20 text-sky-400'
+                        : notif.type === 'project'
+                        ? 'bg-purple-500/10 border-purple-500/20 text-purple-400'
+                        : notif.type === 'invoice'
+                        ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400'
                         : 'bg-blue-500/10 border-blue-500/20 text-blue-400'
                     }`}
                   >
@@ -227,6 +319,12 @@ const InboxAlerts = () => {
                       <Calendar size={20} />
                     ) : notif.type === 'task' ? (
                       <CheckSquare size={20} />
+                    ) : notif.type === 'message' ? (
+                      <MessageSquare size={20} />
+                    ) : notif.type === 'project' ? (
+                      <Layers size={20} />
+                    ) : notif.type === 'invoice' ? (
+                      <FileText size={20} />
                     ) : (
                       <Info size={20} />
                     )}
@@ -262,7 +360,7 @@ const InboxAlerts = () => {
                   <div className="flex items-center self-center shrink-0">
                     {isUnread ? (
                       <span
-                        className="w-2.5 h-2.5 rounded-full bg-blue-500 shadow-[0_0_8px_rgba(59,130,246,0.9)] animate-pulse"
+                        className="w-2.5 h-2.5 rounded-full bg-primary shadow-[0_0_10px_rgba(40,104,198,0.9)] animate-pulse"
                         title="Unread notification (click to mark as read)"
                       />
                     ) : (

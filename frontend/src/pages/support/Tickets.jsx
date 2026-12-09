@@ -352,10 +352,10 @@ const Tickets = () => {
         </button>
       </div>
 
-      {/* Filter Tabs Bar (Removed Columns — Now single-list feed) */}
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-3">
+      {/* Filter Tabs Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
         {/* Status Tabs */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 sm:pb-0">
+        <div className="flex flex-wrap items-center gap-2">
           {[
             { label: 'All Tickets', val: 'All', count: tickets.length },
             { label: 'Open', val: 'Open', count: countOpen, dot: 'bg-red-400' },
@@ -405,7 +405,7 @@ const Tickets = () => {
 
       {/* Search Input */}
       <div className="relative w-full">
-        <Search size={17} className="absolute left-3.5 top-3 text-gray-500" />
+        <Search size={17} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none" />
         <input
           type="text"
           placeholder="Search tickets by ID (e.g. TKT-1024), title, issue page, or assignee..."
@@ -577,7 +577,7 @@ const Tickets = () => {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs text-gray-400 mb-1">Issue Page</label>
                   <select
@@ -934,7 +934,7 @@ const Tickets = () => {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs text-gray-400 mb-1">Issue Page</label>
                   <select

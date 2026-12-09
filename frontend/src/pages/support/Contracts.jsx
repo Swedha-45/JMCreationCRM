@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import {
   FileText,
@@ -18,58 +18,13 @@ import {
   X,
   FileEdit,
   Send,
+  Trash2,
+  Loader2,
 } from 'lucide-react';
 import api from '../../api/axios';
 import { LIQUID_EASE } from '../../utils/motion';
 
 const DOCUMENT_TYPES = ['NDA', 'MSA', 'Handover'];
-
-const INITIAL_CONTRACTS = [
-  {
-    id: 'CTR-001',
-    client: 'Waymax Global',
-    documentType: 'MSA',
-    status: 'Signed',
-    createdDate: 'Oct 12, 2026',
-    expiringSoon: false,
-    fileName: 'Waymax_Global_MSA_Signed.pdf',
-    lockedInVault: true,
-    signedAt: 'Oct 14, 2026',
-    projectMovedToActive: true,
-  },
-  {
-    id: 'CTR-002',
-    client: 'A M Jain College',
-    documentType: 'NDA',
-    status: 'Pending Sign',
-    createdDate: 'Nov 01, 2026',
-    expiringSoon: true,
-    fileName: 'AM_Jain_College_NDA_v2.pdf',
-    lockedInVault: false,
-  },
-  {
-    id: 'CTR-003',
-    client: 'The Vibetides',
-    documentType: 'Handover',
-    status: 'Signed',
-    createdDate: 'Sep 15, 2026',
-    expiringSoon: true,
-    fileName: 'Vibetides_Handover_Protocol.pdf',
-    lockedInVault: true,
-    signedAt: 'Sep 17, 2026',
-    projectMovedToActive: true,
-  },
-  {
-    id: 'CTR-004',
-    client: 'Apex Healthcare',
-    documentType: 'NDA',
-    status: 'Draft',
-    createdDate: 'Dec 02, 2026',
-    expiringSoon: false,
-    fileName: 'Apex_Healthcare_NDA_Draft.pdf',
-    lockedInVault: false,
-  },
-];
 
 const STATUS_STYLES = {
   Signed: {
@@ -92,52 +47,79 @@ const DOC_TYPE_STYLES = {
   Handover: 'bg-teal-500/15 text-teal-300 border-teal-500/30',
 };
 
+const readFileAsDataUrl = (file) =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error('Failed to read file'));
+    reader.readAsDataURL(file);
+  });
+
 const Contracts = () => {
   const shouldReduceMotion = useReducedMotion();
 
-  const [contracts, setContracts] = useState(INITIAL_CONTRACTS);
+  const [contracts, setContracts] = useState([]);
   const [clients, setClients] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
 
   // Upload New Contract Modal State
   const [isUploadOpen, setIsUploadOpen] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
   const [uploadForm, setUploadForm] = useState({
+    clientId: '',
     clientName: '',
     documentType: 'NDA',
     file: null,
     fileName: '',
     requiresESignature: true,
+    expiresAt: '',
   });
 
-  // View/Download Modal State
+  // View/Download & Sign & Delete States
   const [viewContract, setViewContract] = useState(null);
-
-  // E-Sign Mock Modal State
   const [signContract, setSignContract] = useState(null);
   const [signatureTyped, setSignatureTyped] = useState('');
+  const [isSigning, setIsSigning] = useState(false);
+  const [deletingId, setDeletingId] = useState(null);
   const [copiedLinkId, setCopiedLinkId] = useState(null);
   const [toastMsg, setToastMsg] = useState('');
 
-  // Fetch real clients for dropdown
-  useEffect(() => {
-    const fetchClients = async () => {
-      try {
-        const res = await api.get('/clients');
-        const list = res.data?.data || [];
-        setClients(list);
-      } catch (err) {
-        console.error('Failed to load clients for contract dropdown:', err);
-      }
-    };
-    fetchClients();
+  const fetchData = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const [contractsRes, clientsRes] = await Promise.all([
+        api.get('/contracts'),
+        api.get('/clients').catch(() => ({ data: { data: [] } })),
+      ]);
+      setContracts(contractsRes.data?.data || []);
+      setClients(clientsRes.data?.data || []);
+    } catch (err) {
+      console.error('Failed to fetch contracts:', err);
+      setError(err.response?.data?.message || 'Failed to load contracts from database.');
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
-  // Derived Top Metrics
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
+
+  // Derived Top Metrics strictly from DB contracts
   const metrics = useMemo(() => {
+    const now = Date.now();
+    const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
     const totalActive = contracts.filter((c) => c.status === 'Signed').length;
     const pendingSignatures = contracts.filter((c) => c.status === 'Pending Sign').length;
-    const expiringSoon = contracts.filter((c) => c.expiringSoon).length;
+    const expiringSoon = contracts.filter((c) => {
+      if (!c.expiresAt) return false;
+      const diff = new Date(c.expiresAt).getTime() - now;
+      return diff >= 0 && diff <= thirtyDaysMs;
+    }).length;
     return { totalActive, pendingSignatures, expiringSoon };
   }, [contracts]);
 
@@ -148,9 +130,9 @@ const Contracts = () => {
       if (statusFilter !== 'All' && c.status !== statusFilter) return false;
       if (!q) return true;
       return (
-        c.id.toLowerCase().includes(q) ||
-        c.client.toLowerCase().includes(q) ||
-        c.documentType.toLowerCase().includes(q)
+        (c.contractNumber || '').toLowerCase().includes(q) ||
+        (c.clientName || '').toLowerCase().includes(q) ||
+        (c.documentType || '').toLowerCase().includes(q)
       );
     });
   }, [contracts, searchTerm, statusFilter]);
@@ -160,102 +142,121 @@ const Contracts = () => {
     setTimeout(() => setToastMsg(''), 4000);
   };
 
-  // Handle Upload New Contract Submit
-  const handleUploadSubmit = (e) => {
+  // Upload New Contract -> MongoDB
+  const handleUploadSubmit = async (e) => {
     e.preventDefault();
-    const chosenClient = uploadForm.clientName.trim();
-    if (!chosenClient) return;
+    if (!uploadForm.clientName.trim() && !uploadForm.clientId) return;
 
-    const nextIndex = contracts.length + 1;
-    const nextId = `CTR-${String(nextIndex).padStart(3, '0')}`;
-    const todayFormatted = new Date().toLocaleDateString('en-US', {
-      month: 'short',
-      day: '2-digit',
-      year: 'numeric',
-    });
+    setIsUploading(true);
+    try {
+      let fileData = '';
+      if (uploadForm.file) {
+        if (uploadForm.file.size > 4 * 1024 * 1024) {
+          alert('File must be smaller than 4 MB.');
+          setIsUploading(false);
+          return;
+        }
+        fileData = await readFileAsDataUrl(uploadForm.file);
+      }
 
-    const fileUrl = uploadForm.file ? URL.createObjectURL(uploadForm.file) : null;
+      const res = await api.post('/contracts', {
+        clientId: uploadForm.clientId || null,
+        clientName: uploadForm.clientName.trim(),
+        documentType: uploadForm.documentType,
+        fileName: uploadForm.fileName,
+        fileData,
+        requiresESignature: uploadForm.requiresESignature,
+        expiresAt: uploadForm.expiresAt || null,
+      });
 
-    const newContract = {
-      id: nextId,
-      client: chosenClient,
-      documentType: uploadForm.documentType,
-      status: uploadForm.requiresESignature ? 'Pending Sign' : 'Draft',
-      createdDate: todayFormatted,
-      expiringSoon: false,
-      fileName:
-        uploadForm.fileName ||
-        `${chosenClient.replace(/\s+/g, '_')}_${uploadForm.documentType}.pdf`,
-      fileUrl,
-      lockedInVault: false,
-    };
+      const created = res.data?.data;
+      if (created) {
+        setContracts((prev) => [created, ...prev]);
+        showToast(
+          created.status === 'Pending Sign'
+            ? `${created.contractNumber} saved and ready for E-Signature.`
+            : `${created.contractNumber} saved as Draft.`
+        );
+      }
 
-    setContracts((prev) => [newContract, ...prev]);
-    setUploadForm({
-      clientName: '',
-      documentType: 'NDA',
-      file: null,
-      fileName: '',
-      requiresESignature: true,
-    });
-    setIsUploadOpen(false);
-    showToast(
-      newContract.status === 'Pending Sign'
-        ? `${newContract.id} uploaded and ready for client E-Signature.`
-        : `${newContract.id} saved as Draft.`
-    );
+      setUploadForm({
+        clientId: '',
+        clientName: '',
+        documentType: 'NDA',
+        file: null,
+        fileName: '',
+        requiresESignature: true,
+        expiresAt: '',
+      });
+      setIsUploadOpen(false);
+    } catch (err) {
+      alert(err.response?.data?.message || 'Failed to save contract.');
+    } finally {
+      setIsUploading(false);
+    }
   };
 
-  // Handle Mark as Signed (E-Sign Mock)
-  const handleMarkAsSigned = () => {
+  // Mark as Signed -> MongoDB
+  const handleMarkAsSigned = async () => {
     if (!signContract) return;
-    const signedDate = new Date().toLocaleDateString('en-US', {
-      month: 'short',
-      day: '2-digit',
-      year: 'numeric',
-    });
+    setIsSigning(true);
+    try {
+      const res = await api.put(`/contracts/${signContract._id}/sign`, {
+        signedBy: signatureTyped.trim() || signContract.clientName,
+      });
+      const updated = res.data?.data;
+      setContracts((prev) =>
+        prev.map((c) => (c._id === signContract._id ? updated || { ...c, status: 'Signed', lockedInVault: true } : c))
+      );
+      showToast(
+        `${signContract.contractNumber} marked as Signed! Document locked in vault and project moved to Active.`
+      );
+      setSignContract(null);
+      setSignatureTyped('');
+    } catch (err) {
+      alert(err.response?.data?.message || 'Failed to mark contract as signed.');
+    } finally {
+      setIsSigning(false);
+    }
+  };
 
-    setContracts((prev) =>
-      prev.map((c) =>
-        c.id === signContract.id
-          ? {
-              ...c,
-              status: 'Signed',
-              lockedInVault: true,
-              signedAt: signedDate,
-              signedBy: signatureTyped.trim() || signContract.client,
-              projectMovedToActive: true,
-            }
-          : c
-      )
-    );
+  // Explicit User Delete -> MongoDB
+  const handleDeleteContract = async (contract, e) => {
+    if (e) e.stopPropagation();
+    if (!window.confirm(`Delete contract ${contract.contractNumber} (${contract.clientName})?`)) {
+      return;
+    }
 
-    const signedId = signContract.id;
-    setSignContract(null);
-    setSignatureTyped('');
-    showToast(
-      `${signedId} marked as Signed! Document locked in vault and project moved to Active.`
-    );
+    setDeletingId(contract._id);
+    try {
+      await api.delete(`/contracts/${contract._id}`);
+      setContracts((prev) => prev.filter((c) => c._id !== contract._id));
+      showToast(`${contract.contractNumber} deleted.`);
+    } catch (err) {
+      alert(err.response?.data?.message || 'Failed to delete contract.');
+    } finally {
+      setDeletingId(null);
+    }
   };
 
   // Copy secure E-Sign link
   const handleCopySecureLink = (contract, e) => {
     if (e) e.stopPropagation();
-    const url = `${window.location.origin}/contracts?sign=${contract.id}`;
+    const url = `${window.location.origin}/contracts?sign=${contract.contractNumber}`;
     if (navigator.clipboard?.writeText) {
       navigator.clipboard.writeText(url);
     }
-    setCopiedLinkId(contract.id);
+    setCopiedLinkId(contract._id);
     setTimeout(() => setCopiedLinkId(null), 2000);
-    showToast(`Secure E-Sign link copied for ${contract.client} (${contract.id}).`);
+    showToast(`Secure E-Sign link copied for ${contract.clientName} (${contract.contractNumber}).`);
   };
 
-  // Trigger Download of contract document
+  // Download document from DB record
   const handleDownloadContract = (contract) => {
-    if (contract.fileUrl) {
+    if (contract.fileData) {
       const a = document.createElement('a');
-      a.href = contract.fileUrl;
-      a.download = contract.fileName || `${contract.id}.pdf`;
+      a.href = contract.fileData;
+      a.download = contract.fileName || `${contract.contractNumber}.pdf`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -265,12 +266,12 @@ const Contracts = () => {
     const content = [
       `JM CREATIONS CRM - CONTRACT VAULT RECORD`,
       `=======================================`,
-      `Contract ID:   ${contract.id}`,
-      `Client Name:   ${contract.client}`,
+      `Contract ID:   ${contract.contractNumber}`,
+      `Client Name:   ${contract.clientName}`,
       `Document Type: ${contract.documentType}`,
       `Status:        ${contract.status}`,
-      `Created Date:  ${contract.createdDate}`,
-      contract.signedAt ? `Signed Date:   ${contract.signedAt}` : '',
+      `Created Date:  ${new Date(contract.createdAt).toLocaleDateString('en-US')}`,
+      contract.signedAt ? `Signed Date:   ${new Date(contract.signedAt).toLocaleDateString('en-US')}` : '',
       `Vault Locked:  ${contract.lockedInVault ? 'Yes (Encrypted Vault)' : 'No'}`,
     ]
       .filter(Boolean)
@@ -280,20 +281,21 @@ const Contracts = () => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${contract.id}_${contract.documentType}.txt`;
+    a.download = `${contract.contractNumber}_${contract.documentType}.txt`;
     document.body.appendChild(a);
     a.click();
     a.remove();
     URL.revokeObjectURL(url);
   };
 
-  // Unique client names for dropdown (API clients + fallback from existing contracts)
-  const clientDropdownOptions = useMemo(() => {
-    const names = new Set();
-    clients.forEach((c) => c.companyName && names.add(c.companyName));
-    contracts.forEach((c) => c.client && names.add(c.client));
-    return Array.from(names);
-  }, [clients, contracts]);
+  const formatDate = (iso) =>
+    iso
+      ? new Date(iso).toLocaleDateString('en-US', {
+          month: 'short',
+          day: '2-digit',
+          year: 'numeric',
+        })
+      : '--';
 
   return (
     <motion.div
@@ -305,7 +307,7 @@ const Contracts = () => {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-white flex items-center gap-3">
+          <h1 className="text-2xl sm:text-3xl font-bold text-white flex items-center gap-3">
             <ShieldCheck className="text-primary" size={28} />
             Contracts &amp; E-Sign Vault
           </h1>
@@ -323,6 +325,12 @@ const Contracts = () => {
           Upload New Contract
         </button>
       </div>
+
+      {error && (
+        <div className="p-4 bg-red-500/10 border border-red-500/30 text-red-400 rounded-xl text-sm">
+          {error}
+        </div>
+      )}
 
       {/* Toast Notification */}
       <AnimatePresence>
@@ -371,7 +379,7 @@ const Contracts = () => {
             </div>
           </div>
           <p className="text-3xl font-bold text-white">{metrics.expiringSoon}</p>
-          <p className="text-xs text-gray-500 mt-1.5">Agreements due for renewal check</p>
+          <p className="text-xs text-gray-500 mt-1.5">Agreements expiring within 30 days</p>
         </div>
       </div>
 
@@ -412,7 +420,7 @@ const Contracts = () => {
 
         {/* Data Table */}
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
+          <table className="w-full text-left text-sm min-w-[700px]">
             <thead className="bg-background text-gray-400 text-xs uppercase border-b border-border">
               <tr>
                 <th className="p-4 font-semibold whitespace-nowrap">Contract ID</th>
@@ -424,10 +432,21 @@ const Contracts = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {filteredContracts.length === 0 ? (
+              {loading ? (
                 <tr>
                   <td colSpan={6} className="p-10 text-center text-gray-400">
-                    No contracts match your search or status filter.
+                    <div className="flex items-center justify-center gap-2">
+                      <Loader2 size={18} className="animate-spin text-primary" />
+                      Loading contracts...
+                    </div>
+                  </td>
+                </tr>
+              ) : filteredContracts.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="p-10 text-center text-gray-400">
+                    {contracts.length === 0
+                      ? 'No contracts uploaded yet. Click "Upload New Contract" to add your first agreement.'
+                      : 'No contracts match your search or status filter.'}
                   </td>
                 </tr>
               ) : (
@@ -440,7 +459,7 @@ const Contracts = () => {
 
                   return (
                     <tr
-                      key={contract.id}
+                      key={contract._id}
                       onClick={() => {
                         if (isPendingSign) {
                           setSignContract(contract);
@@ -454,13 +473,13 @@ const Contracts = () => {
                       <td className="p-4 font-mono text-primary font-semibold whitespace-nowrap">
                         <div className="flex items-center gap-2">
                           <FileText size={15} className="text-primary shrink-0" />
-                          <span>{contract.id}</span>
+                          <span>{contract.contractNumber}</span>
                         </div>
                       </td>
 
                       <td className="p-4 font-medium text-white">
                         <div className="flex items-center gap-2">
-                          <span>{contract.client}</span>
+                          <span>{contract.clientName}</span>
                           {contract.lockedInVault && (
                             <span
                               title="Locked in Vault"
@@ -503,7 +522,7 @@ const Contracts = () => {
                       </td>
 
                       <td className="p-4 text-gray-400 whitespace-nowrap">
-                        {contract.createdDate}
+                        {formatDate(contract.createdAt)}
                       </td>
 
                       <td
@@ -529,7 +548,7 @@ const Contracts = () => {
                                 title="Copy Secure E-Sign Link"
                                 className="p-2 text-gray-400 hover:text-primary bg-background border border-border rounded-lg transition-colors cursor-pointer"
                               >
-                                {copiedLinkId === contract.id ? (
+                                {copiedLinkId === contract._id ? (
                                   <Check size={15} className="text-emerald-400" />
                                 ) : (
                                   <Link2 size={15} />
@@ -547,6 +566,20 @@ const Contracts = () => {
                             <Eye size={15} className="text-primary" />
                             <span>View/Download</span>
                           </button>
+
+                          <button
+                            type="button"
+                            onClick={(e) => handleDeleteContract(contract, e)}
+                            disabled={deletingId === contract._id}
+                            title="Delete Contract"
+                            className="p-2 text-red-400 hover:text-red-300 bg-red-500/10 border border-red-500/20 rounded-lg transition-colors disabled:opacity-50 cursor-pointer"
+                          >
+                            {deletingId === contract._id ? (
+                              <Loader2 size={15} className="animate-spin" />
+                            ) : (
+                              <Trash2 size={15} />
+                            )}
+                          </button>
                         </div>
                       </td>
                     </tr>
@@ -558,9 +591,7 @@ const Contracts = () => {
         </div>
       </div>
 
-      {/* ======================================================== */}
-      {/* MODAL 1: UPLOAD NEW CONTRACT                             */}
-      {/* ======================================================== */}
+      {/* MODAL 1: UPLOAD NEW CONTRACT */}
       <AnimatePresence>
         {isUploadOpen && (
           <motion.div
@@ -586,7 +617,7 @@ const Contracts = () => {
                   <div>
                     <h2 className="text-lg font-bold text-white">Upload New Contract</h2>
                     <p className="text-xs text-gray-400">
-                      Attach agreement and optionally trigger E-Signature workflow
+                      Attach agreement and save directly to the CRM vault
                     </p>
                   </div>
                 </div>
@@ -600,49 +631,67 @@ const Contracts = () => {
               </div>
 
               <form onSubmit={handleUploadSubmit} className="p-6 space-y-4">
-                {/* Client Dropdown */}
                 <div>
                   <label className="block text-xs font-medium text-gray-300 mb-1.5">
                     Client <span className="text-red-400">*</span>
                   </label>
                   <select
                     required
-                    value={uploadForm.clientName}
-                    onChange={(e) =>
-                      setUploadForm((prev) => ({ ...prev, clientName: e.target.value }))
-                    }
+                    value={uploadForm.clientId}
+                    onChange={(e) => {
+                      const selected = clients.find((c) => c._id === e.target.value);
+                      setUploadForm((prev) => ({
+                        ...prev,
+                        clientId: e.target.value,
+                        clientName: selected?.companyName || '',
+                      }));
+                    }}
                     className="w-full px-4 py-2.5 bg-background border border-border rounded-xl text-sm text-white focus:border-primary"
                   >
                     <option value="">-- Select Client --</option>
-                    {clientDropdownOptions.map((clientName) => (
-                      <option key={clientName} value={clientName}>
-                        {clientName}
+                    {clients.map((c) => (
+                      <option key={c._id} value={c._id}>
+                        {c.companyName}
                       </option>
                     ))}
                   </select>
                 </div>
 
-                {/* Document Type Dropdown */}
-                <div>
-                  <label className="block text-xs font-medium text-gray-300 mb-1.5">
-                    Document Type <span className="text-red-400">*</span>
-                  </label>
-                  <select
-                    value={uploadForm.documentType}
-                    onChange={(e) =>
-                      setUploadForm((prev) => ({ ...prev, documentType: e.target.value }))
-                    }
-                    className="w-full px-4 py-2.5 bg-background border border-border rounded-xl text-sm text-white focus:border-primary"
-                  >
-                    {DOCUMENT_TYPES.map((dt) => (
-                      <option key={dt} value={dt}>
-                        {dt}
-                      </option>
-                    ))}
-                  </select>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-medium text-gray-300 mb-1.5">
+                      Document Type <span className="text-red-400">*</span>
+                    </label>
+                    <select
+                      value={uploadForm.documentType}
+                      onChange={(e) =>
+                        setUploadForm((prev) => ({ ...prev, documentType: e.target.value }))
+                      }
+                      className="w-full px-4 py-2.5 bg-background border border-border rounded-xl text-sm text-white focus:border-primary"
+                    >
+                      {DOCUMENT_TYPES.map((dt) => (
+                        <option key={dt} value={dt}>
+                          {dt}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-gray-300 mb-1.5">
+                      Expiry Date (Optional)
+                    </label>
+                    <input
+                      type="date"
+                      value={uploadForm.expiresAt}
+                      onChange={(e) =>
+                        setUploadForm((prev) => ({ ...prev, expiresAt: e.target.value }))
+                      }
+                      className="w-full px-4 py-2.5 bg-background border border-border rounded-xl text-sm text-white focus:border-primary"
+                    />
+                  </div>
                 </div>
 
-                {/* File Upload Input */}
                 <div>
                   <label className="block text-xs font-medium text-gray-300 mb-1.5">
                     Contract Document (PDF / DOCX)
@@ -673,7 +722,6 @@ const Contracts = () => {
                   </label>
                 </div>
 
-                {/* Requires E-Signature Toggle */}
                 <div className="flex items-center justify-between p-4 rounded-xl bg-background border border-border">
                   <div>
                     <p className="text-sm font-semibold text-white">
@@ -711,10 +759,11 @@ const Contracts = () => {
                   </button>
                   <button
                     type="submit"
-                    className="px-5 py-2 rounded-xl bg-primary hover:bg-primary/90 text-white font-semibold text-sm flex items-center gap-2 cursor-pointer"
+                    disabled={isUploading}
+                    className="px-5 py-2 rounded-xl bg-primary hover:bg-primary/90 text-white font-semibold text-sm flex items-center gap-2 disabled:opacity-50 cursor-pointer"
                   >
-                    <Send size={15} />
-                    Save Contract
+                    {isUploading ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />}
+                    {isUploading ? 'Saving...' : 'Save Contract'}
                   </button>
                 </div>
               </form>
@@ -723,9 +772,7 @@ const Contracts = () => {
         )}
       </AnimatePresence>
 
-      {/* ======================================================== */}
-      {/* MODAL 2: VIEW / DOWNLOAD CONTRACT                        */}
-      {/* ======================================================== */}
+      {/* MODAL 2: VIEW / DOWNLOAD CONTRACT */}
       <AnimatePresence>
         {viewContract && (
           <motion.div
@@ -750,9 +797,9 @@ const Contracts = () => {
                   </div>
                   <div>
                     <h2 className="text-lg font-bold text-white">
-                      {viewContract.id} &bull; {viewContract.documentType}
+                      {viewContract.contractNumber} &bull; {viewContract.documentType}
                     </h2>
-                    <p className="text-xs text-gray-400">{viewContract.client}</p>
+                    <p className="text-xs text-gray-400">{viewContract.clientName}</p>
                   </div>
                 </div>
                 <button
@@ -766,9 +813,9 @@ const Contracts = () => {
 
               <div className="p-6 space-y-4">
                 <div className="bg-background border border-border rounded-xl p-4 space-y-2.5 text-sm">
-                  <div className="flex justify-between">
+                  <div className="flex justify-between gap-2">
                     <span className="text-gray-400">File Name</span>
-                    <span className="text-white font-mono text-xs">{viewContract.fileName}</span>
+                    <span className="text-white font-mono text-xs truncate">{viewContract.fileName}</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-gray-400">Status</span>
@@ -776,12 +823,12 @@ const Contracts = () => {
                   </div>
                   <div className="flex justify-between">
                     <span className="text-gray-400">Created Date</span>
-                    <span className="text-gray-200">{viewContract.createdDate}</span>
+                    <span className="text-gray-200">{formatDate(viewContract.createdAt)}</span>
                   </div>
                   {viewContract.signedAt && (
                     <div className="flex justify-between">
                       <span className="text-gray-400">Signed Date</span>
-                      <span className="text-emerald-400 font-medium">{viewContract.signedAt}</span>
+                      <span className="text-emerald-400 font-medium">{formatDate(viewContract.signedAt)}</span>
                     </div>
                   )}
                   <div className="flex justify-between">
@@ -815,9 +862,7 @@ const Contracts = () => {
         )}
       </AnimatePresence>
 
-      {/* ======================================================== */}
-      {/* MODAL 3: E-SIGN MOCK SIGNATURE PAD                       */}
-      {/* ======================================================== */}
+      {/* MODAL 3: E-SIGN MOCK SIGNATURE PAD */}
       <AnimatePresence>
         {signContract && (
           <motion.div
@@ -842,10 +887,10 @@ const Contracts = () => {
                   </div>
                   <div>
                     <h2 className="text-lg font-bold text-white">
-                      E-Signature Portal &bull; {signContract.id}
+                      E-Signature Portal &bull; {signContract.contractNumber}
                     </h2>
                     <p className="text-xs text-gray-400">
-                      {signContract.client} &mdash; {signContract.documentType}
+                      {signContract.clientName} &mdash; {signContract.documentType}
                     </p>
                   </div>
                 </div>
@@ -861,7 +906,7 @@ const Contracts = () => {
               <div className="p-6 space-y-5">
                 <div className="p-3.5 rounded-xl bg-primary/10 border border-primary/25 text-xs text-gray-300 flex items-center justify-between gap-3">
                   <span>
-                    Send this secure link to <strong className="text-white">{signContract.client}</strong> or complete the signature below to lock in the vault.
+                    Send this secure link to <strong className="text-white">{signContract.clientName}</strong> or complete the signature below to lock in the vault.
                   </span>
                   <button
                     type="button"
@@ -873,7 +918,6 @@ const Contracts = () => {
                   </button>
                 </div>
 
-                {/* Placeholder Signature Pad (Gray box with dashed border) */}
                 <div>
                   <label className="block text-xs font-medium text-gray-300 mb-2">
                     Authorized Signature Pad
@@ -902,11 +946,12 @@ const Contracts = () => {
                   </button>
                   <button
                     type="button"
+                    disabled={isSigning}
                     onClick={handleMarkAsSigned}
-                    className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm flex items-center gap-2 shadow-lg shadow-emerald-600/20 cursor-pointer"
+                    className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm flex items-center gap-2 shadow-lg shadow-emerald-600/20 disabled:opacity-50 cursor-pointer"
                   >
-                    <CheckCircle2 size={16} />
-                    Mark as Signed
+                    {isSigning ? <Loader2 size={16} className="animate-spin" /> : <CheckCircle2 size={16} />}
+                    {isSigning ? 'Locking...' : 'Mark as Signed'}
                   </button>
                 </div>
               </div>

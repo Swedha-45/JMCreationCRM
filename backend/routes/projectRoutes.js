@@ -4,6 +4,7 @@ const { protect, authorize } = require('../middleware/authMiddleware');
 const {
   createProject,
   getProjects,
+  updateProject,
   updateProjectStage,
 } = require('../controllers/projectController');
 
@@ -14,6 +15,7 @@ router
   .get(getProjects)
   .post(authorize('director'), createProject);
 
+router.put('/:id', authorize('director'), updateProject);
 router.put('/:id/stage', authorize('director'), updateProjectStage);
 
 module.exports = router;

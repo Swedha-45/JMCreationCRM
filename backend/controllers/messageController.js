@@ -1,4 +1,5 @@
 const Message = require('../models/Message');
+const Notification = require('../models/Notification');
 
 // @desc    Get conversation between logged-in user and receiver
 // @route   GET /api/messages/:receiverId
@@ -49,6 +50,23 @@ exports.sendMessage = async (req, res) => {
     const populated = await Message.findById(message._id)
       .populate('sender', 'name email role')
       .populate('receiver', 'name email role');
+
+    // Auto-Trigger: Create Inbox Notification for receiver
+    if (String(senderId) !== String(receiverId)) {
+      try {
+        const senderName = populated?.sender?.name || req.user?.name || 'Team Member';
+        const preview = text.length > 120 ? `${text.slice(0, 117)}...` : text;
+        await Notification.create({
+          user: receiverId,
+          title: `New Message from ${senderName}`,
+          message: preview,
+          type: 'message',
+          isRead: false,
+        });
+      } catch (notifErr) {
+        console.error('Failed to create message notification:', notifErr.message);
+      }
+    }
 
     res.status(201).json({ success: true, data: populated });
   } catch (error) {

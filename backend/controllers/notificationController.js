@@ -72,3 +72,25 @@ exports.markAllAsRead = async (req, res) => {
         });
     }
 };
+
+// @desc    Get count of unread notifications for logged in user
+// @route   GET /api/notifications/unread-count
+// @access  Private
+exports.getUnreadCount = async (req, res) => {
+    try {
+        const count = await Notification.countDocuments({
+            user: req.user.id,
+            isRead: false,
+        });
+
+        res.status(200).json({
+            success: true,
+            count,
+        });
+    } catch (error) {
+        res.status(500).json({
+            success: false,
+            message: error.message,
+        });
+    }
+};

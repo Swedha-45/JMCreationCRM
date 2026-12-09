@@ -52,8 +52,27 @@ const clientSchema = new mongoose.Schema({
     agreedPrice: { type: Number, required: true },
     paidAmount: { type: Number, default: 0 },
     deadline: { type: Date },
-    status: { type: String, enum: ['Active', 'Completed', 'On Hold'], default: 'Active' }
+    status: { type: String, enum: ['Active', 'Completed', 'On Hold', 'Cancelled'], default: 'Active' },
+    cancellationReason: { type: String, default: '', trim: true },
+    cancelledAt: { type: Date, default: null },
+    cancelledBy: { type: String, default: '', trim: true }
   }],
+
+  // Client-level order cancellation notes for future reference
+  orderStatus: {
+    type: String,
+    enum: ['Active', 'Completed', 'On Hold', 'Cancelled'],
+    default: 'Active',
+  },
+  cancellationReason: {
+    type: String,
+    default: '',
+    trim: true,
+  },
+  cancelledAt: {
+    type: Date,
+    default: null,
+  },
 
   // Metadata
   createdBy: {

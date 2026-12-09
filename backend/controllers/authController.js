@@ -64,14 +64,22 @@ exports.login = async (req, res) => {
     res.status(200).json({
       success: true,
       token,
-      user: { _id: user._id, name: user.name, email: user.email, role: user.role },
+      user: {
+        _id: user._id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        whatsappNumber: user.whatsappNumber || '',
+        githubUrl: user.githubUrl || '',
+        linkedinId: user.linkedinId || '',
+      },
     });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }
 };
 
-// @desc    Update user profile (Name, WhatsApp)
+// @desc    Update user profile (Name, WhatsApp, GitHub, LinkedIn)
 // @route   PUT /api/auth/profile
 exports.updateProfile = async (req, res) => {
   try {
@@ -80,8 +88,18 @@ exports.updateProfile = async (req, res) => {
       return res.status(404).json({ success: false, message: 'User not found' });
     }
 
-    user.name = req.body.name || user.name;
-    user.whatsappNumber = req.body.whatsappNumber || user.whatsappNumber;
+    if (req.body.name !== undefined && req.body.name.trim()) {
+      user.name = req.body.name.trim();
+    }
+    if (req.body.whatsappNumber !== undefined) {
+      user.whatsappNumber = String(req.body.whatsappNumber).trim();
+    }
+    if (req.body.githubUrl !== undefined) {
+      user.githubUrl = String(req.body.githubUrl).trim();
+    }
+    if (req.body.linkedinId !== undefined) {
+      user.linkedinId = String(req.body.linkedinId).trim();
+    }
 
     const updatedUser = await user.save();
 
@@ -92,7 +110,9 @@ exports.updateProfile = async (req, res) => {
         name: updatedUser.name,
         email: updatedUser.email,
         role: updatedUser.role,
-        whatsappNumber: updatedUser.whatsappNumber,
+        whatsappNumber: updatedUser.whatsappNumber || '',
+        githubUrl: updatedUser.githubUrl || '',
+        linkedinId: updatedUser.linkedinId || '',
       },
     });
   } catch (error) {

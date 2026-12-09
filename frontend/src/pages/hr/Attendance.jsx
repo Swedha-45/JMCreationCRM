@@ -16,10 +16,11 @@ const Attendance = () => {
   const [elapsedTime, setElapsedTime] = useState('00:00:00');
   const [currentClock, setCurrentClock] = useState('');
 
-  // Leave Modal State
+  // Leave Modal & DB State
   const [isLeaveModalOpen, setIsLeaveModalOpen] = useState(false);
   const [leaveForm, setLeaveForm] = useState({ fromDate: '', toDate: '', reason: '' });
   const [isLeaveSubmitting, setIsLeaveSubmitting] = useState(false);
+  const [myLeaves, setMyLeaves] = useState([]);
 
   // Live clock
   useEffect(() => {
@@ -43,6 +44,9 @@ const Attendance = () => {
 
       const historyRes = await api.get('/attendance/my');
       setHistory(historyRes.data.data || []);
+
+      const leavesRes = await api.get('/leaves').catch(() => ({ data: { data: [] } }));
+      setMyLeaves(leavesRes.data?.data || []);
     } catch (err) {
       setError('Failed to fetch attendance data.');
     } finally {
@@ -118,18 +122,16 @@ const Attendance = () => {
 
     setIsLeaveSubmitting(true);
     try {
-      // Note: You will need to build the backend route to save this to the database
-      // await api.post('/leaves', leaveForm); 
-
-      // Simulating success for now
-      setTimeout(() => {
-        setIsLeaveSubmitting(false);
-        setIsLeaveModalOpen(false);
-        setLeaveForm({ fromDate: '', toDate: '', reason: '' });
-        setSuccessMsg('Leave application submitted successfully for approval.');
-      }, 1000);
+      const res = await api.post('/leaves', leaveForm);
+      if (res.data?.data) {
+        setMyLeaves((prev) => [res.data.data, ...prev]);
+      }
+      setIsLeaveModalOpen(false);
+      setLeaveForm({ fromDate: '', toDate: '', reason: '' });
+      setSuccessMsg('Leave application submitted to database for Director approval.');
     } catch (err) {
-      setError('Failed to submit leave application.');
+      setError(err.response?.data?.message || 'Failed to submit leave application.');
+    } finally {
       setIsLeaveSubmitting(false);
     }
   };
@@ -154,13 +156,13 @@ const Attendance = () => {
   return (
     <div className="max-w-7xl mx-auto space-y-8 pb-12">
       {/* Header */}
-      <div className="flex justify-between items-center">
+      <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4">
         <div>
-          <h1 className="text-3xl font-extrabold text-white tracking-tight flex items-center gap-3">
-            <Clock className="text-primary" size={32} /> Attendance & Time Tracker
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight flex items-center gap-3">
+            <Clock className="text-primary shrink-0" size={28} /> Attendance &amp; Time Tracker
           </h1>
         </div>
-        <div className="flex gap-3">
+        <div className="flex flex-wrap gap-3 self-start sm:self-auto">
           <button onClick={fetchAttendance} className="p-2.5 bg-surface border border-border rounded-xl text-gray-400 hover:text-white">
             <RefreshCw className={`w-5 h-5 ${loading ? 'animate-spin' : ''}`} />
           </button>
@@ -181,9 +183,9 @@ const Attendance = () => {
             <div className="text-sm text-gray-400 flex items-center gap-2">
               <Calendar size={16} /> {new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' })}
             </div>
-            <h2 className="text-5xl font-extrabold text-white font-mono">{currentClock}</h2>
+            <h2 className="text-3xl sm:text-5xl font-extrabold text-white font-mono tracking-tight">{currentClock}</h2>
 
-            <div className="flex items-center gap-4 pt-2">
+            <div className="flex flex-wrap items-center gap-3 sm:gap-4 pt-2">
               <div className="bg-background px-4 py-2 rounded-xl border border-border flex-1 text-center">
                 <span className="text-xs text-gray-500 block">Total Worked</span>
                 <span className="text-lg font-bold text-primary">{Math.floor(totalMinutes / 60)}h {totalMinutes % 60}m</span>
@@ -238,6 +240,52 @@ const Attendance = () => {
                 {session.punchOut && <span className="text-xs text-primary font-bold">{calculateDuration(session.punchIn, session.punchOut)}</span>}
               </div>
             ))}
+          </div>
+        </div>
+      )}
+
+      {/* Leave Applications History */}
+      {myLeaves.length > 0 && (
+        <div className="bg-surface border border-border rounded-2xl shadow-xl overflow-hidden">
+          <div className="p-5 border-b border-border flex items-center gap-2">
+            <CalendarPlus className="text-primary" />
+            <h2 className="text-lg font-bold text-white">Submitted Leave Requests</h2>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm min-w-[480px]">
+              <thead className="bg-background text-gray-400 text-xs uppercase border-b border-border">
+                <tr>
+                  <th className="p-4">Dates</th>
+                  <th className="p-4">Reason</th>
+                  <th className="p-4 text-right">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {myLeaves.map((lv) => (
+                  <tr key={lv._id} className="hover:bg-white/[0.02]">
+                    <td className="p-4 text-white font-medium whitespace-nowrap">
+                      {new Date(lv.fromDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                      {' - '}
+                      {new Date(lv.toDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                    </td>
+                    <td className="p-4 text-gray-300 text-xs">{lv.reason}</td>
+                    <td className="p-4 text-right whitespace-nowrap">
+                      <span
+                        className={`px-3 py-1 rounded-full text-xs font-semibold border ${
+                          lv.status === 'Approved'
+                            ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                            : lv.status === 'Rejected'
+                            ? 'bg-red-500/10 text-red-400 border-red-500/20'
+                            : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                        }`}
+                      >
+                        {lv.status}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </div>
       )}

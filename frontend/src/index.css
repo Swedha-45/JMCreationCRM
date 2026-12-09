@@ -25,43 +25,46 @@
 }
 
 @layer base {
+  html,
   body {
     background-color: var(--color-background);
     color: var(--color-text-main);
     font-family: 'Inter', sans-serif;
     margin: 0;
     padding: 0;
+    max-width: 100%;
     overflow-x: hidden;
   }
-}
 
-/* Ensure all Lucide icons and SVGs do not shrink, collapse, or overlap */
-svg,
-svg.lucide {
-  display: inline-block;
-  vertical-align: middle;
-  flex-shrink: 0;
-  min-width: fit-content;
-}
+  /* Ensure all Lucide icons and SVGs do not shrink, collapse, or overlap */
+  svg,
+  svg.lucide {
+    display: inline-block;
+    vertical-align: middle;
+    flex-shrink: 0;
+    min-width: fit-content;
+  }
 
-input,
-textarea,
-select {
-  background-color: rgba(10, 28, 61, 0.72);
-  border: 1px solid var(--color-border);
-  border-radius: 0.65rem;
-  padding: 0.75rem 1rem;
-  color: var(--color-text-main);
-  transition: border-color 0.25s ease, box-shadow 0.25s ease, background-color 0.25s ease;
-}
+  /* Keep base input styles inside @layer base so Tailwind utilities like pl-10, pl-11, px-3 always override */
+  input,
+  textarea,
+  select {
+    background-color: rgba(10, 28, 61, 0.72);
+    border: 1px solid var(--color-border);
+    border-radius: 0.65rem;
+    padding: 0.75rem 1rem;
+    color: var(--color-text-main);
+    transition: border-color 0.25s ease, box-shadow 0.25s ease, background-color 0.25s ease;
+  }
 
-input:focus,
-textarea:focus,
-select:focus {
-  outline: none;
-  border-color: var(--color-sky);
-  box-shadow: 0 0 0 2px rgba(145, 210, 244, 0.22), 0 0 18px rgba(40, 104, 198, 0.25);
-  background-color: rgba(10, 28, 61, 0.92);
+  input:focus,
+  textarea:focus,
+  select:focus {
+    outline: none;
+    border-color: var(--color-sky);
+    box-shadow: 0 0 0 2px rgba(145, 210, 244, 0.22), 0 0 18px rgba(40, 104, 198, 0.25);
+    background-color: rgba(10, 28, 61, 0.92);
+  }
 }
 
 /* Custom Scrollbar */

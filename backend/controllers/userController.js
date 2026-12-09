@@ -9,7 +9,7 @@ exports.getUsers = async (req, res) => {
   try {
     const query = req.query.role ? { role: req.query.role } : {};
     // Exclude passwords from the response
-    const users = await User.find(query).select('name email role createdAt');
+    const users = await User.find(query).select('name email role whatsappNumber githubUrl linkedinId createdAt');
 
     res.status(200).json({ success: true, data: users });
   } catch (error) {

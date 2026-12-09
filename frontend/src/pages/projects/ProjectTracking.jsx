@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
+import { Link } from 'react-router-dom';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import {
   Layers,
@@ -17,12 +18,17 @@ import {
   AlertCircle,
   Users,
   Check,
+  Pencil,
+  UserPlus,
+  Ban,
+  BarChart2,
+  Save,
 } from 'lucide-react';
 import api from '../../api/axios';
 import { useAuth } from '../../context/AuthContext';
 import { LIQUID_EASE } from '../../utils/motion';
 
-const STAGES = ['Development', 'Testing', 'Deployment', 'Completed'];
+const STAGES = ['Development', 'Testing', 'Deployment', 'Completed', 'Cancelled'];
 const STEPPER_STAGES = ['Development', 'Testing', 'Deployment', 'Completed'];
 
 const STAGE_META = {
@@ -41,6 +47,10 @@ const STAGE_META = {
   Completed: {
     icon: CheckCircle2,
     badge: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',
+  },
+  Cancelled: {
+    icon: Ban,
+    badge: 'bg-rose-500/15 text-rose-400 border-rose-500/30',
   },
 };
 
@@ -65,6 +75,27 @@ const formatDate = (value) => {
   });
 };
 
+const toDateInputValue = (value) => {
+  if (!value) return '';
+  try {
+    return new Date(value).toISOString().split('T')[0];
+  } catch {
+    return '';
+  }
+};
+
+const EMPTY_FORM = {
+  projectName: '',
+  client: '',
+  stage: 'Development',
+  assignedTeam: [],
+  budget: '',
+  paidAmount: '0',
+  deadline: '',
+  cancellationReason: '',
+  cancelledBy: 'Client',
+};
+
 const ProjectTracking = () => {
   const { user } = useAuth();
   const shouldReduceMotion = useReducedMotion();
@@ -83,19 +114,24 @@ const ProjectTracking = () => {
   // Updating Stage State
   const [updatingStageId, setUpdatingStageId] = useState(null);
 
-  // Create Project Modal State
-  const [isCreateOpen, setIsCreateOpen] = useState(false);
-  const [creating, setCreating] = useState(false);
-  const [createError, setCreateError] = useState('');
-  const [form, setForm] = useState({
-    projectName: '',
-    client: '',
-    stage: 'Development',
-    assignedTeam: [],
-    budget: '',
-    paidAmount: '0',
-    deadline: '',
-  });
+  // Create / Edit Project Modal State
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingProject, setEditingProject] = useState(null);
+  const [savingProject, setSavingProject] = useState(false);
+  const [modalError, setModalError] = useState('');
+  const [form, setForm] = useState(EMPTY_FORM);
+
+  // Reassign Team Modal State
+  const [reassignProject, setReassignProject] = useState(null);
+  const [reassignTeamIds, setReassignTeamIds] = useState([]);
+  const [savingReassign, setSavingReassign] = useState(false);
+
+  // Cancel Project Reason Modal State (when changing stage to Cancelled)
+  const [cancelModalProject, setCancelModalProject] = useState(null);
+  const [cancelReasonText, setCancelReasonText] = useState('');
+  const [cancelledBySource, setCancelledBySource] = useState('Client');
+  const [cancelModalError, setCancelModalError] = useState('');
+  const [savingCancel, setSavingCancel] = useState(false);
 
   const fetchAllData = useCallback(async () => {
     setLoading(true);
@@ -145,15 +181,56 @@ const ProjectTracking = () => {
     });
   }, [projects, searchTerm, stageFilter]);
 
-  // Handle stage update (Director only)
-  const handleStageChange = async (projectId, newStage) => {
-    if (!isDirector) return;
-    setUpdatingStageId(projectId);
+  // Open Create Modal
+  const openCreateModal = () => {
+    setEditingProject(null);
+    setForm(EMPTY_FORM);
+    setModalError('');
+    setIsModalOpen(true);
+  };
+
+  // Open Edit Modal
+  const openEditModal = (project) => {
+    setEditingProject(project);
+    setForm({
+      projectName: project.projectName || '',
+      client: project.client?._id || project.client || '',
+      stage: project.stage || 'Development',
+      assignedTeam: (project.assignedTeam || []).map((m) => m._id || m),
+      budget: project.budget !== undefined ? String(project.budget) : '',
+      paidAmount: project.paidAmount !== undefined ? String(project.paidAmount) : '0',
+      deadline: toDateInputValue(project.deadline),
+      cancellationReason: project.cancellationReason || '',
+      cancelledBy: project.cancelledBy || 'Client',
+    });
+    setModalError('');
+    setIsModalOpen(true);
+  };
+
+  // Open Reassign Modal
+  const openReassignModal = (project) => {
+    setReassignProject(project);
+    setReassignTeamIds((project.assignedTeam || []).map((m) => m._id || m));
+  };
+
+  // Handle stage update (Director only) — intercepts 'Cancelled' to require reason
+  const handleStageSelect = async (project, newStage) => {
+    if (!isDirector || newStage === project.stage) return;
+
+    if (newStage === 'Cancelled') {
+      setCancelModalProject(project);
+      setCancelReasonText(project.cancellationReason || '');
+      setCancelledBySource(project.cancelledBy || 'Client');
+      setCancelModalError('');
+      return;
+    }
+
+    setUpdatingStageId(project._id);
     try {
-      const res = await api.put(`/projects/${projectId}/stage`, { stage: newStage });
+      const res = await api.put(`/projects/${project._id}/stage`, { stage: newStage });
       const updated = res.data?.data;
       setProjects((prev) =>
-        prev.map((p) => (p._id === projectId ? updated || { ...p, stage: newStage } : p))
+        prev.map((p) => (p._id === project._id ? updated || { ...p, stage: newStage } : p))
       );
     } catch (err) {
       console.error('Failed to update project stage:', err);
@@ -163,7 +240,46 @@ const ProjectTracking = () => {
     }
   };
 
-  // Toggle member in Create Project Modal
+  // Submit Cancel Project Reason Modal
+  const handleConfirmCancelProject = async (e) => {
+    e.preventDefault();
+    if (!cancelModalProject) return;
+    if (!cancelReasonText.trim()) {
+      setCancelModalError('Please enter a cancellation reason for future reference.');
+      return;
+    }
+
+    setSavingCancel(true);
+    setCancelModalError('');
+    try {
+      const res = await api.put(`/projects/${cancelModalProject._id}/stage`, {
+        stage: 'Cancelled',
+        cancellationReason: cancelReasonText.trim(),
+        cancelledBy: cancelledBySource,
+      });
+      const updated = res.data?.data;
+      setProjects((prev) =>
+        prev.map((p) =>
+          p._id === cancelModalProject._id
+            ? updated || {
+                ...p,
+                stage: 'Cancelled',
+                cancellationReason: cancelReasonText.trim(),
+                cancelledBy: cancelledBySource,
+              }
+            : p
+        )
+      );
+      setCancelModalProject(null);
+      setCancelReasonText('');
+    } catch (err) {
+      setCancelModalError(err.response?.data?.message || 'Failed to cancel project.');
+    } finally {
+      setSavingCancel(false);
+    }
+  };
+
+  // Toggle member in Create/Edit Modal
   const toggleTeamMember = (memberId) => {
     setForm((prev) => {
       const exists = prev.assignedTeam.includes(memberId);
@@ -176,21 +292,48 @@ const ProjectTracking = () => {
     });
   };
 
-  // Submit Create Project
-  const handleCreateProject = async (e) => {
+  // Save Reassign Team Modal
+  const handleSaveReassignment = async (e) => {
     e.preventDefault();
-    setCreateError('');
+    if (!reassignProject) return;
+    setSavingReassign(true);
+    try {
+      const res = await api.put(`/projects/${reassignProject._id}`, {
+        assignedTeam: reassignTeamIds,
+      });
+      const updated = res.data?.data;
+      if (updated) {
+        setProjects((prev) =>
+          prev.map((p) => (p._id === reassignProject._id ? updated : p))
+        );
+      }
+      setReassignProject(null);
+    } catch (err) {
+      alert(err.response?.data?.message || 'Failed to reassign project team.');
+    } finally {
+      setSavingReassign(false);
+    }
+  };
+
+  // Submit Create or Edit Project
+  const handleSaveProject = async (e) => {
+    e.preventDefault();
+    setModalError('');
 
     if (!form.projectName.trim()) {
-      setCreateError('Project name is required.');
+      setModalError('Project name is required.');
       return;
     }
     if (!form.client) {
-      setCreateError('Please select a client.');
+      setModalError('Please select a client.');
+      return;
+    }
+    if (form.stage === 'Cancelled' && !form.cancellationReason.trim()) {
+      setModalError('Cancellation reason is required when marking a project as Cancelled.');
       return;
     }
 
-    setCreating(true);
+    setSavingProject(true);
     try {
       const payload = {
         projectName: form.projectName.trim(),
@@ -200,26 +343,33 @@ const ProjectTracking = () => {
         budget: Number(form.budget) || 0,
         paidAmount: Number(form.paidAmount) || 0,
         deadline: form.deadline || undefined,
+        cancellationReason:
+          form.stage === 'Cancelled' ? form.cancellationReason.trim() : form.cancellationReason.trim(),
+        cancelledBy: form.stage === 'Cancelled' ? form.cancelledBy : undefined,
       };
 
-      const res = await api.post('/projects', payload);
-      if (res.data?.data) {
-        setProjects((prev) => [res.data.data, ...prev]);
+      if (editingProject?._id) {
+        const res = await api.put(`/projects/${editingProject._id}`, payload);
+        const updated = res.data?.data;
+        if (updated) {
+          setProjects((prev) =>
+            prev.map((p) => (p._id === editingProject._id ? updated : p))
+          );
+        }
+      } else {
+        const res = await api.post('/projects', payload);
+        if (res.data?.data) {
+          setProjects((prev) => [res.data.data, ...prev]);
+        }
       }
-      setIsCreateOpen(false);
-      setForm({
-        projectName: '',
-        client: '',
-        stage: 'Development',
-        assignedTeam: [],
-        budget: '',
-        paidAmount: '0',
-        deadline: '',
-      });
+
+      setIsModalOpen(false);
+      setEditingProject(null);
+      setForm(EMPTY_FORM);
     } catch (err) {
-      setCreateError(err.response?.data?.message || 'Failed to create project.');
+      setModalError(err.response?.data?.message || 'Failed to save project.');
     } finally {
-      setCreating(false);
+      setSavingProject(false);
     }
   };
 
@@ -233,16 +383,24 @@ const ProjectTracking = () => {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-white flex items-center gap-3">
-            <Layers className="text-primary" size={28} />
+          <h1 className="text-2xl sm:text-3xl font-bold text-white flex items-center gap-3">
+            <Layers className="text-primary shrink-0" size={28} />
             Project Tracking
           </h1>
           <p className="text-gray-400 text-sm mt-1">
-            Monitor end-to-end delivery lifecycle, team assignments, and budget collection across clients.
+            Monitor end-to-end delivery lifecycle, edit details, reassign teams, and record cancellation reasons.
           </p>
         </div>
 
-        <div className="flex items-center gap-3 self-start sm:self-auto">
+        <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
+          <Link
+            to="/projects"
+            className="px-3.5 py-2.5 bg-surface border border-border hover:border-primary/40 rounded-xl text-xs font-semibold text-gray-300 hover:text-white flex items-center gap-2 transition-colors"
+          >
+            <BarChart2 size={15} className="text-primary" />
+            Project Progress
+          </Link>
+
           <button
             type="button"
             onClick={fetchAllData}
@@ -255,10 +413,7 @@ const ProjectTracking = () => {
           {isDirector && (
             <button
               type="button"
-              onClick={() => {
-                setCreateError('');
-                setIsCreateOpen(true);
-              }}
+              onClick={openCreateModal}
               className="px-5 py-2.5 bg-primary hover:bg-primary/90 text-white font-semibold rounded-xl flex items-center gap-2 text-sm shadow-lg shadow-primary/20 transition-all cursor-pointer"
             >
               <Plus size={18} />
@@ -345,7 +500,10 @@ const ProjectTracking = () => {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
           {filteredProjects.map((project, index) => {
-            const currentStageIndex = Math.max(0, STEPPER_STAGES.indexOf(project.stage));
+            const isCancelled = project.stage === 'Cancelled';
+            const currentStageIndex = isCancelled
+              ? -1
+              : Math.max(0, STEPPER_STAGES.indexOf(project.stage));
             const budget = Number(project.budget) || 0;
             const paid = Number(project.paidAmount) || 0;
             const progressPct =
@@ -368,7 +526,11 @@ const ProjectTracking = () => {
                   delay: shouldReduceMotion ? 0 : Math.min(index * 0.04, 0.24),
                   ease: LIQUID_EASE,
                 }}
-                className="bg-surface border border-border rounded-2xl p-6 flex flex-col justify-between gap-5 hover:border-primary/40 transition-colors shadow-lg"
+                className={`bg-surface border rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-5 transition-colors shadow-lg ${
+                  isCancelled
+                    ? 'border-rose-500/35 hover:border-rose-500/60'
+                    : 'border-border hover:border-primary/40'
+                }`}
               >
                 {/* Card Top: Project & Client Info */}
                 <div className="space-y-3">
@@ -400,82 +562,110 @@ const ProjectTracking = () => {
                     </span>
                   </div>
 
-                  {/* Lifecycle Stepper (Development -> Testing -> Deployment -> Completed) */}
-                  <div className="pt-2 pb-1">
-                    <div className="flex items-center justify-between relative">
-                      {STEPPER_STAGES.map((step, sIdx) => {
-                        const isCurrent = project.stage === step;
-                        const isPassed = sIdx < currentStageIndex;
-                        const labelShort =
-                          step === 'Development'
-                            ? 'Dev'
-                            : step === 'Deployment'
-                            ? 'Deploy'
-                            : step;
+                  {/* Lifecycle Stepper or Cancelled Notice */}
+                  {isCancelled ? (
+                    <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2 text-xs font-semibold text-rose-400">
+                        <span className="flex items-center gap-1.5">
+                          <Ban size={13} /> Project Cancelled ({project.cancelledBy || 'Director'})
+                        </span>
+                        {project.cancelledAt && (
+                          <span className="text-[11px] text-rose-300/75 font-normal">
+                            {formatDate(project.cancelledAt)}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-rose-100 leading-relaxed">
+                        <strong className="text-rose-300">Reason:</strong>{' '}
+                        {project.cancellationReason || 'No reason recorded.'}
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="pt-2 pb-1">
+                      <div className="flex items-center justify-between relative">
+                        {STEPPER_STAGES.map((step, sIdx) => {
+                          const isCurrent = project.stage === step;
+                          const isPassed = sIdx < currentStageIndex;
+                          const labelShort =
+                            step === 'Development'
+                              ? 'Dev'
+                              : step === 'Deployment'
+                              ? 'Deploy'
+                              : step;
 
-                        return (
-                          <div
-                            key={step}
-                            className="flex-1 flex flex-col items-center relative z-10"
-                          >
-                            {/* Connector line to next step */}
-                            {sIdx < STEPPER_STAGES.length - 1 && (
-                              <div
-                                className={`absolute top-2.5 left-1/2 w-full h-[2px] -z-10 ${
-                                  sIdx < currentStageIndex
-                                    ? 'bg-emerald-500/70'
-                                    : 'bg-border'
-                                }`}
-                              />
-                            )}
-
-                            {/* Step Dot */}
+                          return (
                             <div
-                              className={`w-5 h-5 rounded-full flex items-center justify-center border-2 transition-colors ${
-                                isCurrent
-                                  ? 'bg-primary/20 border-primary text-primary shadow-[0_0_10px_rgba(14,165,233,0.5)]'
-                                  : isPassed
-                                  ? 'bg-emerald-500 border-emerald-500 text-background'
-                                  : 'bg-background border-border text-gray-600'
-                              }`}
+                              key={step}
+                              className="flex-1 flex flex-col items-center relative z-10"
                             >
-                              {isPassed ? (
-                                <Check size={11} strokeWidth={3} />
-                              ) : (
-                                <span
-                                  className={`w-1.5 h-1.5 rounded-full ${
-                                    isCurrent ? 'bg-primary' : 'bg-gray-600'
+                              {sIdx < STEPPER_STAGES.length - 1 && (
+                                <div
+                                  className={`absolute top-2.5 left-1/2 w-full h-[2px] -z-10 ${
+                                    sIdx < currentStageIndex
+                                      ? 'bg-emerald-500/70'
+                                      : 'bg-border'
                                   }`}
                                 />
                               )}
-                            </div>
 
-                            {/* Step Label */}
-                            <span
-                              title={step}
-                              className={`mt-1.5 text-[11px] font-semibold ${
-                                isCurrent
-                                  ? 'text-primary'
-                                  : isPassed
-                                  ? 'text-emerald-400'
-                                  : 'text-gray-500'
-                              }`}
-                            >
-                              {labelShort}
-                            </span>
-                          </div>
-                        );
-                      })}
+                              <div
+                                className={`w-5 h-5 rounded-full flex items-center justify-center border-2 transition-colors ${
+                                  isCurrent
+                                    ? 'bg-primary/20 border-primary text-primary shadow-[0_0_10px_rgba(14,165,233,0.5)]'
+                                    : isPassed
+                                    ? 'bg-emerald-500 border-emerald-500 text-background'
+                                    : 'bg-background border-border text-gray-600'
+                                }`}
+                              >
+                                {isPassed ? (
+                                  <Check size={11} strokeWidth={3} />
+                                ) : (
+                                  <span
+                                    className={`w-1.5 h-1.5 rounded-full ${
+                                      isCurrent ? 'bg-primary' : 'bg-gray-600'
+                                    }`}
+                                  />
+                                )}
+                              </div>
+
+                              <span
+                                title={step}
+                                className={`mt-1.5 text-[11px] font-semibold ${
+                                  isCurrent
+                                    ? 'text-primary'
+                                    : isPassed
+                                    ? 'text-emerald-400'
+                                    : 'text-gray-500'
+                                }`}
+                              >
+                                {labelShort}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
                     </div>
-                  </div>
+                  )}
                 </div>
 
                 {/* Middle: Team Avatars & Deadline */}
                 <div className="flex items-center justify-between gap-3 pt-3 border-t border-border/70">
                   <div>
-                    <p className="text-[11px] uppercase tracking-wider text-gray-500 font-semibold mb-1.5">
-                      Assigned Team
-                    </p>
+                    <div className="flex items-center gap-2 mb-1.5">
+                      <p className="text-[11px] uppercase tracking-wider text-gray-500 font-semibold">
+                        Assigned Team
+                      </p>
+                      {isDirector && (
+                        <button
+                          type="button"
+                          onClick={() => openReassignModal(project)}
+                          className="text-[11px] text-primary hover:underline font-semibold flex items-center gap-1 cursor-pointer"
+                          title="Reassign Team Members"
+                        >
+                          <UserPlus size={12} /> Reassign
+                        </button>
+                      )}
+                    </div>
                     {team.length === 0 ? (
                       <span className="text-xs text-gray-500 italic">No members assigned</span>
                     ) : (
@@ -539,15 +729,30 @@ const ProjectTracking = () => {
                   </div>
                 </div>
 
-                {/* Footer: Stage Dropdown (Director Only) */}
+                {/* Footer: Stage Dropdown + Edit Button (Director Only) */}
                 {isDirector && (
-                  <div className="flex items-center justify-between gap-3 pt-1">
-                    <label
-                      htmlFor={`stage-${project._id}`}
-                      className="text-xs font-medium text-gray-400"
-                    >
-                      Lifecycle Stage:
-                    </label>
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(project)}
+                        className="px-3 py-1.5 rounded-lg bg-background border border-border hover:border-primary/50 text-xs font-semibold text-gray-200 hover:text-white flex items-center gap-1.5 transition-colors cursor-pointer"
+                        title="Edit Project Details"
+                      >
+                        <Pencil size={13} className="text-primary" />
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openReassignModal(project)}
+                        className="px-3 py-1.5 rounded-lg bg-background border border-border hover:border-primary/50 text-xs font-semibold text-gray-200 hover:text-white flex items-center gap-1.5 transition-colors cursor-pointer"
+                        title="Reassign Team"
+                      >
+                        <UserPlus size={13} className="text-accent" />
+                        Reassign
+                      </button>
+                    </div>
+
                     <div className="relative flex items-center gap-2">
                       {isUpdating && (
                         <Loader2 size={14} className="animate-spin text-primary" />
@@ -556,7 +761,7 @@ const ProjectTracking = () => {
                         id={`stage-${project._id}`}
                         value={project.stage}
                         disabled={isUpdating}
-                        onChange={(e) => handleStageChange(project._id, e.target.value)}
+                        onChange={(e) => handleStageSelect(project, e.target.value)}
                         className="px-3 py-1.5 bg-background border border-border rounded-lg text-xs font-semibold text-white focus:outline-none focus:border-primary cursor-pointer disabled:opacity-50"
                       >
                         {STAGES.map((st) => (
@@ -574,15 +779,15 @@ const ProjectTracking = () => {
         </div>
       )}
 
-      {/* Create Project Modal (Director Only) */}
+      {/* MODAL 1: CREATE OR EDIT PROJECT (Director Only) */}
       <AnimatePresence>
-        {isCreateOpen && isDirector && (
+        {isModalOpen && isDirector && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
-            onClick={() => setIsCreateOpen(false)}
+            onClick={() => setIsModalOpen(false)}
           >
             <motion.div
               initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 12 }}
@@ -596,18 +801,22 @@ const ProjectTracking = () => {
               <div className="flex items-center justify-between px-6 py-4 border-b border-border">
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary">
-                    <Layers size={20} />
+                    {editingProject ? <Pencil size={18} /> : <Layers size={20} />}
                   </div>
                   <div>
-                    <h2 className="text-lg font-bold text-white">Create New Project</h2>
+                    <h2 className="text-lg font-bold text-white">
+                      {editingProject ? 'Edit Project' : 'Create New Project'}
+                    </h2>
                     <p className="text-xs text-gray-400">
-                      Assign client, delivery team, budget, and initial lifecycle stage
+                      {editingProject
+                        ? 'Update project details, financials, team assignment, or lifecycle status'
+                        : 'Assign client, delivery team, budget, and initial lifecycle stage'}
                     </p>
                   </div>
                 </div>
                 <button
                   type="button"
-                  onClick={() => setIsCreateOpen(false)}
+                  onClick={() => setIsModalOpen(false)}
                   className="p-2 text-gray-400 hover:text-white rounded-lg hover:bg-white/5 transition-colors cursor-pointer"
                 >
                   <X size={18} />
@@ -616,13 +825,13 @@ const ProjectTracking = () => {
 
               {/* Modal Form */}
               <form
-                onSubmit={handleCreateProject}
+                onSubmit={handleSaveProject}
                 className="flex-1 overflow-y-auto p-6 space-y-5"
               >
-                {createError && (
+                {modalError && (
                   <div className="p-3.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 text-xs flex items-center gap-2">
                     <AlertCircle size={16} className="shrink-0" />
-                    <span>{createError}</span>
+                    <span>{modalError}</span>
                   </div>
                 )}
 
@@ -666,10 +875,10 @@ const ProjectTracking = () => {
                     </select>
                   </div>
 
-                  {/* Initial Stage */}
+                  {/* Stage */}
                   <div>
                     <label className="block text-xs font-medium text-gray-300 mb-1.5">
-                      Initial Stage
+                      Lifecycle Stage
                     </label>
                     <select
                       value={form.stage}
@@ -685,6 +894,37 @@ const ProjectTracking = () => {
                       ))}
                     </select>
                   </div>
+
+                  {/* Mandatory Cancellation Reason when stage === 'Cancelled' */}
+                  {form.stage === 'Cancelled' && (
+                    <div className="md:col-span-2 p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 space-y-3">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <label className="text-xs font-semibold text-rose-300 flex items-center gap-1.5">
+                          <Ban size={14} /> Cancellation Reason (Saved for Future Reference) <span className="text-red-400">*</span>
+                        </label>
+                        <select
+                          value={form.cancelledBy}
+                          onChange={(e) =>
+                            setForm((prev) => ({ ...prev, cancelledBy: e.target.value }))
+                          }
+                          className="px-3 py-1.5 bg-surface border border-border rounded-lg text-xs text-white"
+                        >
+                          <option value="Client">Cancelled by Client</option>
+                          <option value="Director">Cancelled by Agency / Director</option>
+                        </select>
+                      </div>
+                      <textarea
+                        rows={3}
+                        required
+                        value={form.cancellationReason}
+                        onChange={(e) =>
+                          setForm((prev) => ({ ...prev, cancellationReason: e.target.value }))
+                        }
+                        placeholder="Describe why the project/order was cancelled..."
+                        className="w-full px-3 py-2 bg-surface border border-rose-500/30 rounded-xl text-sm text-white placeholder-gray-400 resize-none"
+                      />
+                    </div>
+                  )}
 
                   {/* Budget */}
                   <div>
@@ -740,7 +980,7 @@ const ProjectTracking = () => {
                 <div>
                   <label className="block text-xs font-medium text-gray-300 mb-2 flex items-center gap-1.5">
                     <Users size={14} className="text-primary" />
-                    Assign Team Members ({form.assignedTeam.length} selected)
+                    Assign / Reassign Team Members ({form.assignedTeam.length} selected)
                   </label>
                   {teamUsers.length === 0 ? (
                     <p className="text-xs text-gray-500">No team members available.</p>
@@ -784,27 +1024,218 @@ const ProjectTracking = () => {
                 <div className="flex justify-end gap-3 pt-4 border-t border-border">
                   <button
                     type="button"
-                    onClick={() => setIsCreateOpen(false)}
+                    onClick={() => setIsModalOpen(false)}
                     className="px-4 py-2 rounded-xl border border-border text-gray-300 hover:text-white text-sm cursor-pointer"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
-                    disabled={creating}
+                    disabled={savingProject}
                     className="px-5 py-2 rounded-xl bg-primary hover:bg-primary/90 text-white font-semibold text-sm flex items-center gap-2 disabled:opacity-50 cursor-pointer"
                   >
-                    {creating ? (
+                    {savingProject ? (
                       <>
                         <Loader2 size={16} className="animate-spin" />
-                        Creating...
+                        Saving...
                       </>
                     ) : (
                       <>
-                        <Plus size={16} />
-                        Create Project
+                        {editingProject ? <Save size={16} /> : <Plus size={16} />}
+                        {editingProject ? 'Save Changes' : 'Create Project'}
                       </>
                     )}
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* MODAL 2: REASSIGN TEAM MEMBERS */}
+      <AnimatePresence>
+        {reassignProject && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
+            onClick={() => setReassignProject(null)}
+          >
+            <motion.div
+              initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 12 }}
+              transition={{ duration: 0.25, ease: LIQUID_EASE }}
+              onClick={(e) => e.stopPropagation()}
+              className="bg-surface border border-border rounded-2xl w-full max-w-md shadow-2xl overflow-hidden"
+            >
+              <div className="flex items-center justify-between px-6 py-4 border-b border-border">
+                <div className="flex items-center gap-2.5">
+                  <UserPlus size={18} className="text-primary" />
+                  <div>
+                    <h2 className="text-base font-bold text-white">Reassign Project Team</h2>
+                    <p className="text-xs text-gray-400 truncate max-w-[260px]">
+                      {reassignProject.projectName}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setReassignProject(null)}
+                  className="text-gray-400 hover:text-white cursor-pointer"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              <form onSubmit={handleSaveReassignment} className="p-6 space-y-4">
+                <div className="grid grid-cols-1 gap-2 max-h-64 overflow-y-auto p-1">
+                  {teamUsers.map((member) => {
+                    const selected = reassignTeamIds.includes(member._id);
+                    return (
+                      <button
+                        key={member._id}
+                        type="button"
+                        onClick={() =>
+                          setReassignTeamIds((prev) =>
+                            prev.includes(member._id)
+                              ? prev.filter((id) => id !== member._id)
+                              : [...prev, member._id]
+                          )
+                        }
+                        className={`flex items-center justify-between gap-2 p-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
+                          selected
+                            ? 'bg-primary/15 border-primary text-white'
+                            : 'bg-background border-border text-gray-300 hover:border-primary/40'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="w-7 h-7 rounded-full bg-surface border border-border text-primary text-[11px] font-bold flex items-center justify-center shrink-0">
+                            {getInitials(member.name)}
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold truncate">{member.name}</p>
+                            <p className="text-[10px] text-gray-400 capitalize">{member.role}</p>
+                          </div>
+                        </div>
+                        {selected && <Check size={14} className="text-primary shrink-0" />}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="flex justify-end gap-3 pt-3 border-t border-border">
+                  <button
+                    type="button"
+                    onClick={() => setReassignProject(null)}
+                    className="px-4 py-2 rounded-xl border border-border text-gray-300 hover:text-white text-sm cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingReassign}
+                    className="px-5 py-2 rounded-xl bg-primary hover:bg-primary/90 text-white font-semibold text-sm flex items-center gap-2 disabled:opacity-50 cursor-pointer"
+                  >
+                    {savingReassign && <Loader2 size={14} className="animate-spin" />}
+                    Save Reassignment
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* MODAL 3: PROJECT CANCELLATION REASON (Mandatory) */}
+      <AnimatePresence>
+        {cancelModalProject && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
+            onClick={() => setCancelModalProject(null)}
+          >
+            <motion.div
+              initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 12 }}
+              transition={{ duration: 0.25, ease: LIQUID_EASE }}
+              onClick={(e) => e.stopPropagation()}
+              className="bg-surface border border-rose-500/40 rounded-2xl w-full max-w-md shadow-2xl overflow-hidden"
+            >
+              <div className="flex items-center justify-between px-6 py-4 border-b border-border">
+                <div className="flex items-center gap-2.5 text-rose-400">
+                  <Ban size={19} />
+                  <div>
+                    <h2 className="text-base font-bold text-white">Cancel Project</h2>
+                    <p className="text-xs text-gray-400 truncate max-w-[260px]">
+                      {cancelModalProject.projectName}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setCancelModalProject(null)}
+                  className="text-gray-400 hover:text-white cursor-pointer"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              <form onSubmit={handleConfirmCancelProject} className="p-6 space-y-4">
+                {cancelModalError && (
+                  <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/30 text-red-400 text-xs">
+                    {cancelModalError}
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-xs font-medium text-gray-300 mb-1.5">
+                    Cancelled By
+                  </label>
+                  <select
+                    value={cancelledBySource}
+                    onChange={(e) => setCancelledBySource(e.target.value)}
+                    className="w-full px-3 py-2 bg-background border border-border rounded-xl text-sm text-white"
+                  >
+                    <option value="Client">Client Cancelled Order</option>
+                    <option value="Director">Agency / Director Cancelled</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-gray-300 mb-1.5">
+                    Cancellation Reason (Required for future reference) <span className="text-red-400">*</span>
+                  </label>
+                  <textarea
+                    rows={3}
+                    required
+                    value={cancelReasonText}
+                    onChange={(e) => setCancelReasonText(e.target.value)}
+                    placeholder="Explain why this project or client order was cancelled..."
+                    className="w-full px-3 py-2 bg-background border border-border rounded-xl text-sm text-white resize-none"
+                  />
+                </div>
+
+                <div className="flex justify-end gap-3 pt-2 border-t border-border">
+                  <button
+                    type="button"
+                    onClick={() => setCancelModalProject(null)}
+                    className="px-4 py-2 rounded-xl border border-border text-gray-300 hover:text-white text-sm cursor-pointer"
+                  >
+                    Back
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingCancel}
+                    className="px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-semibold text-sm flex items-center gap-2 disabled:opacity-50 cursor-pointer"
+                  >
+                    {savingCancel && <Loader2 size={14} className="animate-spin" />}
+                    Confirm Cancellation
                   </button>
                 </div>
               </form>
