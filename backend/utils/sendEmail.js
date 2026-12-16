@@ -136,6 +136,9 @@ const getTransporter = () => {
         user: process.env.EMAIL_USER,
         pass: cleanPass,
       },
+      connectionTimeout: 10000,
+      greetingTimeout: 10000,
+      socketTimeout: 15000,
     });
   }
 
@@ -151,6 +154,9 @@ const getTransporter = () => {
       user: process.env.EMAIL_USER,
       pass: cleanPass,
     },
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
+    socketTimeout: 15000,
   });
 };
 
@@ -248,7 +254,7 @@ const getMeetingReminderTemplate = (attendeeName, event, calendarUrl) => {
  * Sends a Welcome / Access Granted email to a newly invited Intern.
  */
 const sendWelcomeEmail = async (name, email, tempPassword) => {
-  const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/+$/, '');
+  const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:5173').trim().replace(/\/+$/, '');
   const loginUrl = `${frontendUrl}/login`;
 
   const transporter = getTransporter();
@@ -273,7 +279,7 @@ const sendWelcomeEmail = async (name, email, tempPassword) => {
  */
 const sendMeetingReminderEmail = async (attendee, event) => {
   const transporter = getTransporter();
-  const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/+$/, '');
+  const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:5173').trim().replace(/\/+$/, '');
   const calendarUrl = `${frontendUrl}/calendar`;
 
   const htmlContent = getMeetingReminderTemplate(attendee.name, event, calendarUrl);

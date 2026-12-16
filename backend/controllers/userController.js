@@ -23,7 +23,17 @@ exports.inviteUser = async (req, res) => {
   try {
     const { name, email, role } = req.body;
 
-    let user = await User.findOne({ email });
+    if (!name || !email) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please provide both name and email.',
+      });
+    }
+
+    const trimmedEmail = email.trim().toLowerCase();
+    const trimmedName = name.trim();
+
+    let user = await User.findOne({ email: trimmedEmail });
     if (user) {
       return res.status(400).json({ success: false, message: 'User with this email already exists' });
     }
@@ -37,36 +47,40 @@ exports.inviteUser = async (req, res) => {
 
     // 4. Create the user in MongoDB
     user = await User.create({
-      name,
-      email,
+      name: trimmedName,
+      email: trimmedEmail,
       password: hashedPassword,
       role: role || 'intern',
     });
 
-    // 5. Send the Welcome Email using Gmail SMTP
+    // 5. Send the Welcome Email using Gmail SMTP inside try/catch so email failure doesn't block response
     let emailFailed = false;
     let emailErrorMessage = '';
     try {
-      await sendWelcomeEmail(name, email, tempPassword);
-      console.log(`✅ Welcome email successfully sent via Gmail to ${email}`);
+      await sendWelcomeEmail(user.name, user.email, tempPassword);
+      console.log(`✅ Welcome email successfully sent via Gmail to ${user.email}`);
     } catch (emailError) {
       emailFailed = true;
       emailErrorMessage = emailError.message;
-      // We log the error, but we DO NOT crash the request. 
-      // The user was created successfully, which is the most important part.
-      console.error(`❌ Failed to send email via Gmail to ${email}:`, emailError.message);
+      console.error(`❌ Failed to send email via Gmail to ${user.email}:`, emailError.message);
     }
 
-    // 6. Send response back to React
+    // 6. Send response back to React (always includes credentials when user is created)
     res.status(201).json({
       success: true,
       emailFailed,
       message: emailFailed
         ? `Account created! Email dispatch failed (${emailErrorMessage}), but here are the manual credentials to share:`
-        : 'User created successfully.',
-      credentials: { email: user.email, tempPassword } // We send this back just in case the email fails, the Director can still copy it
+        : `Invitation sent successfully to ${user.email}. They will receive their credentials shortly.`,
+      credentials: { email: user.email, tempPassword },
+      data: {
+        _id: user._id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        createdAt: user.createdAt,
+      },
     });
-
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }
