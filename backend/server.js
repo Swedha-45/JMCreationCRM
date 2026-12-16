@@ -18,11 +18,13 @@ connectDB();
 const app = express();
 const server = http.createServer(app);
 
-// 4. CORS Configuration (Allows Localhost and Render Deployments)
+// 4. CORS Configuration (Allows Localhost, Render, and Vercel Deployments)
 const allowedOrigins = [
   'http://localhost:5173',
+  'http://localhost:3000',
   'https://jmcreationcrm-1.onrender.com',
   'https://jmcreationcrm.onrender.com',
+  'https://jmcreationcrm-26.vercel.app', // Your live Vercel Frontend
   process.env.FRONTEND_URL,
 ].filter(Boolean);
 
@@ -34,10 +36,13 @@ app.use(cors({
     if (allowedOrigins.indexOf(origin) !== -1 || process.env.NODE_ENV !== 'production') {
       callback(null, true);
     } else {
+      console.log('Blocked by CORS:', origin);
       callback(new Error('Not allowed by CORS'));
     }
   },
-  credentials: true
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization']
 }));
 
 app.use(express.json({ limit: '10mb' }));
@@ -45,7 +50,14 @@ app.use(express.json({ limit: '10mb' }));
 // 5. Initialize Socket.io
 const io = require('socket.io')(server, {
   cors: {
-    origin: ['http://localhost:5173', 'https://jmcreationcrm-1.onrender.com', 'https://jmcreationcrm.onrender.com'],
+    origin: [
+      'http://localhost:5173',
+      'http://localhost:3000',
+      'https://jmcreationcrm-1.onrender.com',
+      'https://jmcreationcrm.onrender.com',
+      'https://jmcreationcrm-26.vercel.app',
+      process.env.FRONTEND_URL,
+    ].filter(Boolean),
     methods: ['GET', 'POST'],
     credentials: true,
   },
