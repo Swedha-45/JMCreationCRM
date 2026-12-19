@@ -33,10 +33,20 @@ const InternshipHub = lazy(() => import('./pages/hr/InternshipHub'));
 const ProjectProgress = lazy(() => import('./pages/projects/ProjectProgress'));
 const ProjectTracking = lazy(() => import('./pages/projects/ProjectTracking'));
 
-// Support & Finance
+// Support & Ops
 const Tickets = lazy(() => import('./pages/support/Tickets'));
 const Contracts = lazy(() => import('./pages/support/Contracts'));
 const ClientPortal = lazy(() => import('./pages/support/ClientPortal'));
+
+// Finance & Accounts
+const AccountsDashboard = lazy(() => import('./pages/accounts/AccountsDashboard'));
+const InvoicesLedger = lazy(() => import('./pages/accounts/InvoicesLedger'));
+const InvoiceApproval = lazy(() => import('./pages/accounts/InvoiceApproval'));
+const Payments = lazy(() => import('./pages/accounts/Payments'));
+const ClientLedgers = lazy(() => import('./pages/accounts/ClientLedgers'));
+const GSTReports = lazy(() => import('./pages/accounts/GSTReports'));
+const SalaryPayroll = lazy(() => import('./pages/accounts/SalaryPayroll'));
+const Expenses = lazy(() => import('./pages/accounts/Expenses'));
 
 // System
 const MyProfile = lazy(() => import('./pages/system/MyProfile'));
@@ -52,6 +62,9 @@ const RootRedirect = () => {
   const { user } = useAuth();
   if (user?.role === 'client') {
     return <Navigate to="/my-portal" replace />;
+  }
+  if (user?.role === 'accountant') {
+    return <Navigate to="/accounts" replace />;
   }
   return <Navigate to="/overview" replace />;
 };
@@ -74,10 +87,25 @@ function App() {
               {/* Project Tracking / Client Portal Route (Accessible by Client and Director) */}
               <Route path="/my-portal" element={<ProtectedRoute allowedRoles={['client', 'director']}><ClientDashboard /></ProtectedRoute>} />
 
-              {/* Shared Communication & Profile (Accessible by Director, Employee, Intern & Client) */}
+              {/* Profile (Accessible by all authenticated roles including Accountant) */}
+              <Route element={<ProtectedRoute allowedRoles={['director', 'employee', 'intern', 'client', 'accountant']} />}>
+                <Route path="/profile" element={<MyProfile />} />
+              </Route>
+
+              {/* Messaging Hub (Blocked for Accountant; accessible by Director, Employee, Intern & Client) */}
               <Route element={<ProtectedRoute allowedRoles={['director', 'employee', 'intern', 'client']} />}>
                 <Route path="/messaging" element={<Messaging />} />
-                <Route path="/profile" element={<MyProfile />} />
+              </Route>
+
+              {/* Finance & Accounts Module (Strictly Director & Accountant ONLY) */}
+              <Route element={<ProtectedRoute allowedRoles={['director', 'accountant']} />}>
+                <Route path="/accounts" element={<AccountsDashboard />} />
+                <Route path="/accounts/invoices" element={<InvoicesLedger />} />
+                <Route path="/accounts/payments" element={<Payments />} />
+                <Route path="/accounts/salary" element={<SalaryPayroll />} />
+                <Route path="/accounts/expenses" element={<Expenses />} />
+                <Route path="/accounts/ledgers" element={<ClientLedgers />} />
+                <Route path="/accounts/gst" element={<GSTReports />} />
               </Route>
 
               {/* Director, Employee & Intern Routes */}
@@ -100,6 +128,7 @@ function App() {
 
               {/* Director ONLY Routes */}
               <Route element={<ProtectedRoute allowedRoles={['director']} />}>
+                <Route path="/accounts/approvals" element={<InvoiceApproval />} />
                 <Route path="/analytics" element={<Analytics />} />
                 <Route path="/calls" element={<Calls />} />
                 <Route path="/attendance" element={<Attendance />} />

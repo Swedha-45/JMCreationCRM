@@ -77,6 +77,7 @@ const ProjectProgress = () => {
 
       items.push({
         uid: `proj-${proj._id}`,
+        projectId: proj._id,
         source: 'Project Tracking',
         title: proj.projectName,
         companyName: proj.client?.companyName || 'Client',
@@ -144,6 +145,8 @@ const ProjectProgress = () => {
         ? String(task.assignedTo._id)
         : String(task.assignedTo || '');
 
+      if (item.projectId && task.project && String(task.project) === String(item.projectId))
+        return true;
       if (item.serviceId && task.serviceId && String(task.serviceId) === String(item.serviceId))
         return true;
       if (item.clientId && task.clientId && String(task.clientId) === String(item.clientId))

@@ -17,9 +17,14 @@ const userSchema = new mongoose.Schema({
     minlength: 6,
     select: false, // Prevents password from being returned in API responses
   },
+  tempPasswordPlain: {
+    type: String,
+    default: null,
+    select: false, // Only exposed explicitly to Directors in HR profile until user changes password
+  },
   role: {
     type: String,
-    enum: ['director', 'employee', 'intern', 'client'],
+    enum: ['director', 'employee', 'intern', 'client', 'accountant'],
     default: 'intern', // Default role if not specified
   },
   phone: {

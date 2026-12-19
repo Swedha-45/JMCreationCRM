@@ -97,13 +97,13 @@ const AddServiceModal = ({ isOpen, onClose, client, onServiceAdded, interns = []
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm transition-opacity duration-200"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/70 backdrop-blur-sm transition-opacity duration-200"
       aria-modal="true"
       role="dialog"
       aria-labelledby="add-service-title"
     >
       <div
-        className="bg-surface border border-border rounded-2xl w-full max-w-lg max-h-[90vh] flex flex-col shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200"
+        className="bg-surface border border-border rounded-t-2xl sm:rounded-2xl w-full max-w-lg max-h-[90vh] flex flex-col shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 pb-safe"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}

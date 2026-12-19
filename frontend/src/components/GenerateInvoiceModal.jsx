@@ -25,7 +25,18 @@ const TEMPLATES = [
   { id: 'jm_proforma_2', name: 'JM Proforma 2', company: 'JM Creations', typeBadge: 'Proforma (Net)' },
 ];
 
-const GenerateInvoiceModal = ({ isOpen, onClose, client, service, onInvoiceGenerated }) => {
+const GenerateInvoiceModal = ({
+  isOpen,
+  onClose,
+  client = null,
+  clients = [],
+  service = null,
+  editingInvoice = null,
+  endpoint = '/accounts/invoices',
+  onInvoiceGenerated,
+}) => {
+  const isEditMode = Boolean(editingInvoice?._id);
+  const [selectedClientId, setSelectedClientId] = useState(client?._id || '');
   const [templateType, setTemplateType] = useState('jina_proforma');
   const [invoiceNumber, setInvoiceNumber] = useState('');
   const [date, setDate] = useState('');
@@ -51,83 +62,137 @@ const GenerateInvoiceModal = ({ isOpen, onClose, client, service, onInvoiceGener
   // Dynamic / Conditional Inputs
   const [discount, setDiscount] = useState(0);
   const [paid, setPaid] = useState(0);
+  const [terms, setTerms] = useState('');
 
   const [isGenerating, setIsGenerating] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
-  // Initialize form when opened or props change
+  const activeClient =
+    client || clients.find((c) => String(c._id) === String(selectedClientId)) || null;
+
+  // Sync selectedClientId whenever modal opens with a preset client or editingInvoice
   useEffect(() => {
     if (isOpen) {
-      const today = new Date();
-      setDate(today.toLocaleDateString('en-GB')); // DD/MM/YYYY
-
-      const prefixMap = {
-        jina_quotation: 'JQ',
-        jina_proforma: 'JP',
-        jina_tax_invoice: 'JTI',
-        jm_proforma_1: 'JM-PI1',
-        jm_proforma_2: 'JM-PI2',
-      };
-      const prefix = prefixMap[templateType] || 'INV';
-      const randomId = Math.floor(100 + Math.random() * 900);
-      setInvoiceNumber(`${prefix}-${today.getFullYear()}-${randomId}`);
-
-      if (client) {
-        setClientName(client.companyName || '');
-        setClientAddress(
-          client.address ||
-            'No.129, Plaza Centre, Anna Salai, Chennai, Tamil Nadu - 600006'
-        );
-        setClientGstin(
-          client.gstId && client.gstId !== 'N/A' ? client.gstId : '33AAAAA0000A1Z5'
-        );
-        setClientMobile(client.phone || '9876543210');
+      if (editingInvoice?.clientId) {
+        setSelectedClientId(editingInvoice.clientId?._id || editingInvoice.clientId);
+      } else if (client?._id) {
+        setSelectedClientId(client._id);
+      } else if (clients.length > 0 && !selectedClientId) {
+        setSelectedClientId(clients[0]._id);
       }
+    }
+  }, [isOpen, client, clients, editingInvoice]);
 
-      if (service) {
-        setItems([
-          {
-            description: service.serviceName || (templateType === 'jina_quotation' ? 'Event Management Services' : 'Custom CRM Application Development'),
-            sacHsn: templateType === 'jina_quotation' ? '' : '998314',
-            rate: Number(service.agreedPrice) || 15000,
-            units: 1,
-            days: 1,
-            amount: Number(service.agreedPrice) || 15000,
-          },
-        ]);
-        setPaid(Number(service.paidAmount) || 0);
-      } else {
-        // Default initial items template-appropriate
-        if (templateType === 'jina_quotation') {
-          setItems([
-            {
-              description: 'Stage - (40 x 50) with ramp (15 x 6)',
-              sacHsn: '',
-              units: '',
-              rate: '',
-              days: 1,
-              amount: 250000,
-            },
-          ]);
-        } else {
-          setItems([
-            {
-              description: templateType.startsWith('jm') ? 'Poster ( 30 nos )' : 'Enterprise Software & Consulting Services',
-              sacHsn: templateType.startsWith('jm') ? '' : '998314',
-              rate: templateType === 'jm_proforma_2' ? 3000 : 15000,
-              units: 1,
-              days: 1,
-              amount: templateType === 'jm_proforma_2' ? 3000 : 15000,
-            },
-          ]);
-        }
-      }
+  // Populate billing details when selected client changes (unless editingInvoice already provides them)
+  useEffect(() => {
+    if (!isOpen) return;
+    if (editingInvoice) {
+      setClientName(editingInvoice.clientName || editingInvoice.clientId?.companyName || '');
+      setClientAddress(editingInvoice.clientAddress || editingInvoice.clientId?.address || '');
+      setClientGstin(editingInvoice.clientGstin || editingInvoice.clientId?.gstId || 'N/A');
+      setClientMobile(editingInvoice.clientMobile || editingInvoice.clientId?.phone || '');
+      return;
+    }
+    if (activeClient) {
+      setClientName(activeClient.companyName || '');
+      setClientAddress(
+        activeClient.address ||
+          'No.129, Plaza Centre, Anna Salai, Chennai, Tamil Nadu - 600006'
+      );
+      setClientGstin(
+        activeClient.gstId && activeClient.gstId !== 'N/A'
+          ? activeClient.gstId
+          : '33AAAAA0000A1Z5'
+      );
+      setClientMobile(activeClient.phone || '9876543210');
+    }
+  }, [isOpen, activeClient, editingInvoice]);
 
+  // Initialize invoice meta & items when opened or editingInvoice/template/service changes
+  useEffect(() => {
+    if (!isOpen) return;
+
+    if (editingInvoice) {
+      setTemplateType(editingInvoice.templateType || 'jina_proforma');
+      setInvoiceNumber(editingInvoice.invoiceNo || '');
+      setDate(editingInvoice.date || new Date().toLocaleDateString('en-GB'));
+      setDiscount(Number(editingInvoice.discount) || 0);
+      setPaid(Number(editingInvoice.paidAmount) || 0);
+      setTerms(editingInvoice.terms || '');
+      setItems(
+        Array.isArray(editingInvoice.items) && editingInvoice.items.length > 0
+          ? editingInvoice.items.map((it) => ({
+              description: it.description || '',
+              sacHsn: it.sacHsn || '',
+              units: it.units ?? 1,
+              rate: it.rate ?? it.amount ?? 0,
+              days: it.days ?? 1,
+              amount: it.amount ?? 0,
+            }))
+          : [{ description: '', sacHsn: '998314', units: 1, rate: 0, days: 1, amount: 0 }]
+      );
       setError('');
       setSuccess('');
+      return;
     }
-  }, [isOpen, client, service, templateType]);
+
+    const today = new Date();
+    setDate(today.toLocaleDateString('en-GB')); // DD/MM/YYYY
+
+    const prefixMap = {
+      jina_quotation: 'JQ',
+      jina_proforma: 'JP',
+      jina_tax_invoice: 'JTI',
+      jm_proforma_1: 'JM-PI1',
+      jm_proforma_2: 'JM-PI2',
+    };
+    const prefix = prefixMap[templateType] || 'INV';
+    const randomId = Math.floor(100 + Math.random() * 900);
+    setInvoiceNumber(`${prefix}-${today.getFullYear()}-${randomId}`);
+
+    if (service) {
+      setItems([
+        {
+          description: service.serviceName || (templateType === 'jina_quotation' ? 'Event Management Services' : 'Custom CRM Application Development'),
+          sacHsn: templateType === 'jina_quotation' ? '' : '998314',
+          rate: Number(service.agreedPrice) || 15000,
+          units: 1,
+          days: 1,
+          amount: Number(service.agreedPrice) || 15000,
+        },
+      ]);
+      setPaid(Number(service.paidAmount) || 0);
+    } else {
+      if (templateType === 'jina_quotation') {
+        setItems([
+          {
+            description: 'Stage - (40 x 50) with ramp (15 x 6)',
+            sacHsn: '',
+            units: '',
+            rate: '',
+            days: 1,
+            amount: 250000,
+          },
+        ]);
+      } else {
+        setItems([
+          {
+            description: templateType.startsWith('jm') ? 'Poster ( 30 nos )' : 'Enterprise Software & Consulting Services',
+            sacHsn: templateType.startsWith('jm') ? '' : '998314',
+            rate: templateType === 'jm_proforma_2' ? 3000 : 15000,
+            units: 1,
+            days: 1,
+            amount: templateType === 'jm_proforma_2' ? 3000 : 15000,
+          },
+        ]);
+      }
+    }
+
+    setTerms('');
+    setError('');
+    setSuccess('');
+  }, [isOpen, service, templateType, editingInvoice]);
 
   // Close on Escape key press
   useEffect(() => {
@@ -232,9 +297,14 @@ const GenerateInvoiceModal = ({ isOpen, onClose, client, service, onInvoiceGener
   // Due (for JM Proforma 1)
   const due = Math.max(0, totalInvoiceValue - numericPaid);
 
-  // Submit Handler
-  const handleDownloadPDF = async () => {
-    if (!client?._id) {
+  // Submit Handler (Save Draft + Download PDF, or Save & Send for Approval)
+  const submitInvoice = async ({ targetStatus = 'Draft', downloadBlob = true } = {}) => {
+    const targetClientId =
+      activeClient?._id ||
+      selectedClientId ||
+      editingInvoice?.clientId?._id ||
+      editingInvoice?.clientId;
+    if (!targetClientId) {
       setError('Client ID is missing. Please select a valid client.');
       return;
     }
@@ -244,18 +314,24 @@ const GenerateInvoiceModal = ({ isOpen, onClose, client, service, onInvoiceGener
     setSuccess('');
 
     try {
-      // 1. Structured Payload with critical clientId and calculated financials
+      const inferredDivision =
+        activeClient?.division ||
+        (templateType.startsWith('jina') ? 'Jina Groups' : 'JM Creations');
+
       const payload = {
         templateType,
+        status: targetStatus,
+        returnJson: !downloadBlob,
         invoiceData: {
-          clientId: client._id, // CRITICAL: Required by backend to save document to MongoDB
+          clientId: targetClientId,
+          division: inferredDivision,
           invoiceNo: invoiceNumber.trim(),
-          docNumber: invoiceNumber.trim(), // For PDFKit document generator
+          docNumber: invoiceNumber.trim(),
           date: date.trim(),
-          clientName: clientName.trim() || client.companyName || 'Valued Client',
-          clientAddress: clientAddress.trim() || client.address || 'Client Address, Tamil Nadu',
-          clientGstin: clientGstin.trim() || client.gstId || 'N/A',
-          clientMobile: clientMobile.trim() || client.phone || 'N/A',
+          clientName: clientName.trim() || activeClient?.companyName || 'Valued Client',
+          clientAddress: clientAddress.trim() || activeClient?.address || 'Client Address, Tamil Nadu',
+          clientGstin: clientGstin.trim() || activeClient?.gstId || 'N/A',
+          clientMobile: clientMobile.trim() || activeClient?.phone || 'N/A',
           items: items.map((item) => {
             const r = item.rate !== '' && item.rate !== null && !isNaN(item.rate) ? Number(item.rate) : '';
             const u = item.units !== '' && item.units !== null && !isNaN(item.units) ? Number(item.units) : '';
@@ -274,7 +350,7 @@ const GenerateInvoiceModal = ({ isOpen, onClose, client, service, onInvoiceGener
             };
           }),
           totalAmount: totalInvoiceValue,
-          totalInvoiceValue: totalInvoiceValue, // For PDFKit
+          totalInvoiceValue: totalInvoiceValue,
           paidAmount: numericPaid,
           paid: numericPaid,
           discount: numericDiscount,
@@ -283,35 +359,47 @@ const GenerateInvoiceModal = ({ isOpen, onClose, client, service, onInvoiceGener
           cgst,
           sgst,
           due,
+          terms: terms.trim(),
         },
       };
 
-      // 2. Request PDF stream via PDFKit with responseType: 'blob'
-      const response = await api.post('/documents/generate', payload, {
-        responseType: 'blob',
-      });
+      const targetUrl = isEditMode ? `/accounts/invoices/${editingInvoice._id}` : endpoint;
+      const method = isEditMode ? 'put' : 'post';
 
-      // 3. Create Blob URL & trigger automatic browser download
-      const blob = new Blob([response.data], { type: 'application/pdf' });
-      const downloadUrl = window.URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = downloadUrl;
-      const filename = `${templateType}_${invoiceNumber.trim() || 'doc'}.pdf`;
-      link.setAttribute('download', filename);
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.URL.revokeObjectURL(downloadUrl);
+      if (downloadBlob) {
+        const response = await api[method](targetUrl, payload, { responseType: 'blob' });
+        const blob = new Blob([response.data], { type: 'application/pdf' });
+        const downloadUrl = window.URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = downloadUrl;
+        const filename = `${templateType}_${invoiceNumber.trim() || 'doc'}.pdf`;
+        link.setAttribute('download', filename);
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.URL.revokeObjectURL(downloadUrl);
 
-      setSuccess(`Document "${filename}" generated and downloaded successfully!`);
-      if (typeof onInvoiceGenerated === 'function') {
-        onInvoiceGenerated();
+        setSuccess(`Draft "${filename}" saved and downloaded!`);
+        if (typeof onInvoiceGenerated === 'function') {
+          onInvoiceGenerated(null, targetStatus);
+        }
+      } else {
+        const response = await api[method](targetUrl, payload);
+        const saved = response.data?.data || null;
+        setSuccess(
+          targetStatus === 'Pending Approval'
+            ? 'Invoice saved and sent for Director approval!'
+            : 'Invoice saved as Draft in ledger.'
+        );
+        if (typeof onInvoiceGenerated === 'function') {
+          onInvoiceGenerated(saved, targetStatus);
+        }
+        onClose();
       }
     } catch (err) {
-      console.error('PDF Generation failed:', err);
-      let errorMsg = 'Failed to generate PDF. Please ensure the backend PDFKit service is running.';
+      console.error('Invoice save/generation failed:', err);
+      let errorMsg = 'Failed to process invoice. Please check the form details.';
 
-      // Handle Blob error response parsing
       if (err.response?.data) {
         if (err.response.data instanceof Blob) {
           try {
@@ -319,7 +407,7 @@ const GenerateInvoiceModal = ({ isOpen, onClose, client, service, onInvoiceGener
             const json = JSON.parse(text);
             if (json.message) errorMsg = json.message;
           } catch {
-            // Blob wasn't a valid JSON string
+            // ignore
           }
         } else if (err.response.data.message) {
           errorMsg = err.response.data.message;
@@ -331,15 +419,17 @@ const GenerateInvoiceModal = ({ isOpen, onClose, client, service, onInvoiceGener
     }
   };
 
+  const handleDownloadPDF = () => submitInvoice({ targetStatus: 'Draft', downloadBlob: true });
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 md:p-6 bg-black/80 backdrop-blur-sm overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-6 bg-black/80 backdrop-blur-sm overflow-y-auto"
       aria-modal="true"
       role="dialog"
       aria-labelledby="invoice-modal-title"
     >
       <div
-        className="bg-surface border border-border rounded-2xl w-full max-w-4xl max-h-[92vh] flex flex-col shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 my-auto"
+        className="bg-surface border border-border rounded-t-2xl sm:rounded-2xl w-full max-w-4xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 sm:my-auto pb-safe"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -452,6 +542,27 @@ const GenerateInvoiceModal = ({ isOpen, onClose, client, service, onInvoiceGener
               </div>
             </div>
           </div>
+
+          {/* Client Selector (when creating from Accounts Module without preset client) */}
+          {!client && clients.length > 0 && (
+            <div className="p-4 rounded-xl bg-background border border-border">
+              <label className="block text-xs font-semibold uppercase tracking-wider text-primary mb-2">
+                Select Client Account <span className="text-red-400">*</span>
+              </label>
+              <select
+                value={selectedClientId}
+                onChange={(e) => setSelectedClientId(e.target.value)}
+                className="w-full px-4 py-2.5 bg-surface border border-border rounded-xl text-sm text-white focus:border-primary"
+              >
+                <option value="">-- Choose Client for Invoice --</option>
+                {clients.map((c) => (
+                  <option key={c._id} value={c._id}>
+                    {c.companyName} ({c.division || 'JM Creations'}) — GST: {c.gstId || 'N/A'}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           {/* Client Details Section */}
           <div className="space-y-3">
@@ -691,6 +802,29 @@ const GenerateInvoiceModal = ({ isOpen, onClose, client, service, onInvoiceGener
             </div>
           </div>
 
+          {/* Manual Terms & Conditions */}
+          <div className="p-4 rounded-xl bg-background border border-border space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label
+                htmlFor="invoice-terms-input"
+                className="text-xs font-semibold text-gray-300 uppercase tracking-wide"
+              >
+                Terms &amp; Conditions (Manual Entry)
+              </label>
+              <span className="text-[11px] text-gray-500">
+                Optional — leave blank if none (no default text will be printed)
+              </span>
+            </div>
+            <textarea
+              id="invoice-terms-input"
+              rows={3}
+              value={terms}
+              onChange={(e) => setTerms(e.target.value)}
+              placeholder="Type custom payment terms, validity, or notes here..."
+              className="w-full px-3 py-2 bg-surface border border-border rounded-lg text-white text-xs placeholder:text-gray-500 focus:outline-none focus:border-primary resize-y"
+            />
+          </div>
+
           {/* Dynamic Financial Math Summary */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {/* Template Specific Notes */}
@@ -784,16 +918,16 @@ const GenerateInvoiceModal = ({ isOpen, onClose, client, service, onInvoiceGener
         </div>
 
         {/* Footer Actions */}
-        <div className="flex items-center justify-between px-6 py-4 border-t border-border bg-surface">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4 border-t border-border bg-surface">
           <p className="text-xs text-gray-400 hidden sm:block">
-            Output: <code className="text-primary font-mono">{templateType}.pdf</code> via PDFKit
+            {isEditMode ? 'Editing unapproved invoice' : 'Saved as Draft (signature added after Director approval)'}
           </p>
-          <div className="flex items-center gap-3 w-full sm:w-auto justify-end">
+          <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto justify-end">
             <button
               type="button"
               onClick={onClose}
               disabled={isGenerating}
-              className="px-5 py-2.5 rounded-xl border border-border text-gray-300 hover:text-white hover:bg-white/5 text-sm font-medium transition-colors disabled:opacity-50 cursor-pointer"
+              className="px-4 py-2.5 rounded-xl border border-border text-gray-300 hover:text-white hover:bg-white/5 text-xs sm:text-sm font-medium transition-colors disabled:opacity-50 cursor-pointer"
             >
               Cancel
             </button>
@@ -801,17 +935,26 @@ const GenerateInvoiceModal = ({ isOpen, onClose, client, service, onInvoiceGener
               type="button"
               onClick={handleDownloadPDF}
               disabled={isGenerating}
-              className="px-6 py-2.5 rounded-xl bg-primary hover:bg-primary/90 text-white font-medium text-sm flex items-center gap-2 shadow-lg shadow-primary/20 transition-all duration-200 disabled:opacity-50 cursor-pointer"
+              className="px-4 py-2.5 rounded-xl bg-background hover:bg-white/5 border border-border text-gray-200 font-medium text-xs sm:text-sm flex items-center gap-2 transition-all disabled:opacity-50 cursor-pointer"
+            >
+              {isGenerating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+              <span>{isEditMode ? 'Save Draft & PDF' : 'Save Draft & PDF'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => submitInvoice({ targetStatus: 'Pending Approval', downloadBlob: false })}
+              disabled={isGenerating}
+              className="px-5 py-2.5 rounded-xl bg-primary hover:bg-primary/90 text-white font-semibold text-xs sm:text-sm flex items-center gap-2 shadow-lg shadow-primary/20 transition-all disabled:opacity-50 cursor-pointer"
             >
               {isGenerating ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Generating PDF...</span>
+                  <span>Submitting...</span>
                 </>
               ) : (
                 <>
-                  <Download className="w-4 h-4" />
-                  <span>Download PDF</span>
+                  <CheckCircle className="w-4 h-4" />
+                  <span>{isEditMode ? 'Save & Resubmit' : 'Save & Send for Approval'}</span>
                 </>
               )}
             </button>

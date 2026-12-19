@@ -1,4 +1,6 @@
 const User = require('../models/User');
+const Attendance = require('../models/Attendance');
+const Task = require('../models/Task');
 const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
 const { sendWelcomeEmail } = require('../utils/sendEmail');
@@ -45,11 +47,12 @@ exports.inviteUser = async (req, res) => {
     const salt = await bcrypt.genSalt(10);
     const hashedPassword = await bcrypt.hash(tempPassword, salt);
 
-    // 4. Create the user in MongoDB
+    // 4. Create the user in MongoDB (store tempPasswordPlain until user sets their own password)
     user = await User.create({
       name: trimmedName,
       email: trimmedEmail,
       password: hashedPassword,
+      tempPasswordPlain: tempPassword,
       role: role || 'intern',
     });
 
@@ -86,7 +89,52 @@ exports.inviteUser = async (req, res) => {
   }
 };
 
-// @desc    Delete a user
+// @desc    Get single user profile with attendance & task summary (Director only)
+// @route   GET /api/users/:id
+exports.getUserProfile = async (req, res) => {
+  try {
+    const user = await User.findById(req.params.id).select('-password +tempPasswordPlain');
+
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'User not found' });
+    }
+
+    const [attendanceRecords, tasksAssignedCount] = await Promise.all([
+      Attendance.find({ user: user._id }).select('totalMinutes'),
+      Task.countDocuments({ assignedTo: user._id }),
+    ]);
+
+    const totalRecords = attendanceRecords.length;
+    const totalMinutes = attendanceRecords.reduce(
+      (sum, record) => sum + (Number(record.totalMinutes) || 0),
+      0
+    );
+
+    const userData = user.toObject();
+    if (!userData.tempPasswordPlain) {
+      delete userData.tempPasswordPlain;
+    }
+
+    res.status(200).json({
+      success: true,
+      data: {
+        user: userData,
+        attendanceSummary: {
+          totalRecords,
+          totalMinutes,
+        },
+        tasksAssignedCount,
+      },
+    });
+  } catch (error) {
+    if (error.name === 'CastError') {
+      return res.status(404).json({ success: false, message: 'User not found' });
+    }
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// @desc    Delete a user (any role except self)
 // @route   DELETE /api/users/:id
 exports.deleteUser = async (req, res) => {
   try {
@@ -96,14 +144,18 @@ exports.deleteUser = async (req, res) => {
       return res.status(404).json({ success: false, message: 'User not found' });
     }
 
-    // Security check: Do not allow deleting a Director
-    if (user.role === 'director') {
-      return res.status(403).json({ success: false, message: 'Cannot delete a Director account' });
+    // Prevent a Director from accidentally deleting their own active session account
+    const currentUserId = req.user?._id || req.user?.id;
+    if (currentUserId && String(user._id) === String(currentUserId)) {
+      return res.status(400).json({ success: false, message: 'You cannot delete your own account' });
     }
 
-    await user.deleteOne();
+    await User.findByIdAndDelete(req.params.id);
     res.status(200).json({ success: true, message: 'User deleted successfully' });
   } catch (error) {
+    if (error.name === 'CastError') {
+      return res.status(404).json({ success: false, message: 'User not found' });
+    }
     res.status(500).json({ success: false, message: error.message });
   }
 };
@@ -127,12 +179,14 @@ exports.resetUserPassword = async (req, res) => {
     const hashedPassword = await bcrypt.hash(newPassword, salt);
 
     user.password = hashedPassword;
+    user.tempPasswordPlain = newPassword;
     await user.save();
 
     res.status(200).json({
       success: true,
       message: 'Password reset successfully',
       newPassword,
+      tempPasswordPlain: newPassword,
       user: { _id: user._id, name: user.name, email: user.email, role: user.role },
     });
   } catch (error) {

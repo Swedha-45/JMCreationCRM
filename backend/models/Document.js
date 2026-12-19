@@ -16,6 +16,49 @@ const documentSchema = new mongoose.Schema(
       type: String,
       required: true,
     }, // e.g., 'jina_tax_invoice', 'jina_proforma', 'jina_quotation', 'jm_proforma_1', 'jm_proforma_2'
+    division: {
+      type: String,
+      enum: ['Jina Groups', 'JM Creations'],
+      default: 'JM Creations',
+    },
+    status: {
+      type: String,
+      enum: [
+        'Draft',
+        'Pending Approval',
+        'Approved',
+        'Rejected',
+        'Sent',
+        'Partially Paid',
+        'Paid',
+        'Overdue',
+        'Cancelled',
+      ],
+      default: 'Draft',
+    },
+    approvalRequestedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    approvedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    approvedAt: {
+      type: Date,
+      default: null,
+    },
+    rejectionReason: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    signedPdfUrl: {
+      type: String,
+      default: '',
+    },
     invoiceNo: {
       type: String,
       required: true,
@@ -46,6 +89,10 @@ const documentSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
+    balanceDue: {
+      type: Number,
+      default: 0,
+    },
     discount: {
       type: Number,
       default: 0,
@@ -73,6 +120,11 @@ const documentSchema = new mongoose.Schema(
     },
     clientMobile: {
       type: String,
+    },
+    terms: {
+      type: String,
+      default: '',
+      trim: true,
     },
     // Binary PDF storage in database
     pdfData: {

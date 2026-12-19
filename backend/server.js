@@ -242,6 +242,7 @@ const internRoutes = require('./routes/internRoutes');
 const projectRoutes = require('./routes/projectRoutes');
 const contractRoutes = require('./routes/contractRoutes');
 const leaveRoutes = require('./routes/leaveRoutes');
+const accountsRoutes = require('./routes/accountsRoutes');
 const { initReminderEngine } = require('./utils/reminderEngine');
 
 // Serve Assets (Logos)
@@ -267,6 +268,7 @@ app.use('/api/interns', internRoutes);
 app.use('/api/projects', projectRoutes);
 app.use('/api/contracts', contractRoutes);
 app.use('/api/leaves', leaveRoutes);
+app.use('/api/accounts', accountsRoutes);
 
 // 7. Start the Server & Automation Engines
 const PORT = process.env.PORT || 5000;

@@ -7,7 +7,8 @@ import api from '../api/axios';
 import {
   LayoutDashboard, MessageSquare, Inbox, CheckSquare, BarChart3,
   Calendar, Phone, Video, Clock, Users, Briefcase, Kanban,
-  Ticket, FileText, UserCircle, LogOut, Star, ChevronDown, Layers, X
+  Ticket, FileText, UserCircle, LogOut, Star, ChevronDown, Layers, X,
+  IndianRupee, Receipt, BookOpen, Percent, ShieldCheck, Wallet, CreditCard
 } from 'lucide-react';
 
 const Sidebar = ({ isOpen = false, onClose }) => {
@@ -77,12 +78,24 @@ const Sidebar = ({ isOpen = false, onClose }) => {
     { name: 'HR Directory', path: '/hr', icon: <Users size={18} />, roles: ['director'] },
     { name: 'Internship Hub', path: '/internships', icon: <Briefcase size={18} />, roles: ['director', 'employee', 'intern'] },
 
-    // 2. TOP PRIORITY: CLIENT SUPPORT & FINANCE
-    { group: 'CLIENT SUPPORT & FINANCE', roles: ['director', 'employee', 'intern'] },
+    // 2. TOP PRIORITY: CLIENT SUPPORT & OPERATIONS
+    { group: 'CLIENT SUPPORT & OPERATIONS', roles: ['director', 'employee', 'intern'] },
     { name: 'Client Portal', path: '/client-portal', icon: <Users size={18} />, roles: ['director'] },
     { name: 'Client Dashboard', path: '/my-portal', icon: <Layers size={18} />, roles: ['director'] },
     { name: 'Support Tickets', path: '/tickets', icon: <Ticket size={18} />, roles: ['director', 'employee', 'intern'] },
     { name: 'Contracts & E-Sign', path: '/contracts', icon: <FileText size={18} />, roles: ['director'] },
+
+    // 2B. FINANCE & ACCOUNTS (Strictly Director & Accountant ONLY)
+    { group: 'FINANCE & ACCOUNTS', roles: ['director', 'accountant'] },
+    { name: 'Finance Dashboard', path: '/accounts', icon: <IndianRupee size={18} />, roles: ['director', 'accountant'] },
+    { name: 'Invoice Ledger', path: '/accounts/invoices', icon: <FileText size={18} />, roles: ['director', 'accountant'] },
+    { name: 'Approval Queue', path: '/accounts/approvals', icon: <ShieldCheck size={18} />, roles: ['director'] },
+    { name: 'Payments', path: '/accounts/payments', icon: <Receipt size={18} />, roles: ['director', 'accountant'] },
+    { name: 'Salary Payroll', path: '/accounts/salary', icon: <Wallet size={18} />, roles: ['director', 'accountant'] },
+    { name: 'Company Expenses', path: '/accounts/expenses', icon: <CreditCard size={18} />, roles: ['director', 'accountant'] },
+    { name: 'Client Ledgers', path: '/accounts/ledgers', icon: <BookOpen size={18} />, roles: ['director', 'accountant'] },
+    { name: 'GST Reports', path: '/accounts/gst', icon: <Percent size={18} />, roles: ['director', 'accountant'] },
+    { name: 'My Profile', path: '/profile', icon: <UserCircle size={18} />, roles: ['accountant'] },
 
     // 3. CORE WORKSPACE
     { group: 'CORE WORKSPACE', roles: ['director', 'employee', 'intern'] },
@@ -168,12 +181,13 @@ const Sidebar = ({ isOpen = false, onClose }) => {
 
             return (
               <motion.div
-                key={item.path}
+                key={`${item.path}-${index}`}
                 whileHover={shouldReduceMotion ? {} : { x: 3 }}
                 transition={{ duration: 0.18 }}
               >
                 <NavLink
                   to={item.path}
+                  end={item.path === '/accounts'}
                   onClick={() => onClose?.()}
                   className={({ isActive }) =>
                     `flex items-center gap-3 px-3 py-2.5 lg:py-2 rounded-xl transition-all duration-200 text-sm ${
@@ -197,7 +211,7 @@ const Sidebar = ({ isOpen = false, onClose }) => {
         </div>
 
         {/* User Profile */}
-        <div className="relative p-3.5 border-t border-[#91D2F4]/12 bg-[#0A1C3D]/95">
+        <div className="relative p-3.5 pb-safe border-t border-[#91D2F4]/12 bg-[#0A1C3D]/95">
           <div className="flex items-center justify-between p-2.5 rounded-xl bg-[#1D1F5A]/45 border border-[#91D2F4]/15">
             <div className="flex items-center gap-3 min-w-0">
               <div className="w-8 h-8 rounded-full bg-gradient-to-br from-[#2868C6] to-[#3F3381] border border-[#91D2F4]/40 flex items-center justify-center text-white font-bold text-sm shrink-0">

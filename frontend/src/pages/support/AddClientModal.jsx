@@ -9,12 +9,26 @@ import {
   MapPin,
   CreditCard,
   Plus,
-  Trash2,
   Loader2,
   AlertCircle,
-  Briefcase,
   Save,
+  Layers,
+  Users,
+  Check,
+  CheckCircle2,
+  IndianRupee,
 } from 'lucide-react';
+
+const PROJECT_TYPE_OPTIONS = [
+  'Web Development',
+  'Event Management',
+  'Photography',
+  'Videography',
+  'Video Editing',
+  'Photoshop / Graphic Design',
+  'Stage & Lighting',
+  'Other',
+];
 
 const AddClientModal = ({
   isOpen,
@@ -35,6 +49,13 @@ const AddClientModal = ({
   const [category, setCategory] = useState('Other');
   const [priority, setPriority] = useState('Medium');
 
+  // Auto-Linked Agency Project State (Add mode)
+  const [projectType, setProjectType] = useState('Event Management');
+  const [assignedTeam, setAssignedTeam] = useState([]);
+  const [projectBudget, setProjectBudget] = useState('');
+  const [availableUsers, setAvailableUsers] = useState([]);
+  const [loadingUsers, setLoadingUsers] = useState(false);
+
   // Optional initial service
   const [includeService, setIncludeService] = useState(false);
   const [serviceName, setServiceName] = useState('');
@@ -46,6 +67,7 @@ const AddClientModal = ({
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [successMsg, setSuccessMsg] = useState('');
 
   // Close on Escape key press
   useEffect(() => {
@@ -57,6 +79,31 @@ const AddClientModal = ({
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, onClose]);
+
+  // Fetch team members from /api/users when Add Client modal opens
+  useEffect(() => {
+    if (!isOpen || isEditMode) return;
+    let active = true;
+    const loadUsers = async () => {
+      setLoadingUsers(true);
+      try {
+        const res = await api.get('/users');
+        if (!active) return;
+        const usersList = res.data?.data || [];
+        setAvailableUsers(
+          usersList.filter((u) => ['intern', 'employee', 'director'].includes(u.role))
+        );
+      } catch {
+        if (active) setAvailableUsers(interns || []);
+      } finally {
+        if (active) setLoadingUsers(false);
+      }
+    };
+    loadUsers();
+    return () => {
+      active = false;
+    };
+  }, [isOpen, isEditMode, interns]);
 
   // Reset or populate form when modal opens or closes
   useEffect(() => {
@@ -72,6 +119,7 @@ const AddClientModal = ({
       setPriority(editingClient.priority || 'Medium');
       setIncludeService(false);
       setError('');
+      setSuccessMsg('');
       setIsSubmitting(false);
     } else if (!isOpen || !editingClient) {
       setCompanyName('');
@@ -83,6 +131,9 @@ const AddClientModal = ({
       setDivision('JM Creations');
       setCategory('Other');
       setPriority('Medium');
+      setProjectType('Event Management');
+      setAssignedTeam([]);
+      setProjectBudget('');
       setIncludeService(false);
       setServiceName('');
       setPersonInCharge('');
@@ -91,9 +142,16 @@ const AddClientModal = ({
       setDeadline('');
       setServiceStatus('Active');
       setError('');
+      setSuccessMsg('');
       setIsSubmitting(false);
     }
   }, [isOpen, editingClient]);
+
+  const toggleTeamMember = (userId) => {
+    setAssignedTeam((prev) =>
+      prev.includes(userId) ? prev.filter((id) => id !== userId) : [...prev, userId]
+    );
+  };
 
   if (!isOpen) return null;
 
@@ -164,11 +222,22 @@ const AddClientModal = ({
         payload.services = [newService];
       }
 
+      // Include auto-project assignment metadata in POST /api/clients
+      payload.projectType = projectType;
+      payload.assignedTeam = assignedTeam;
+      if (projectBudget !== '') {
+        payload.budget = parseFloat(projectBudget) || 0;
+      }
+
       const response = await api.post('/clients', payload);
       const createdClient = response.data?.data || response.data;
+      const createdProject = response.data?.project || null;
+      const confirmationText = 'Client created and project assigned automatically!';
+
+      setSuccessMsg(confirmationText);
 
       if (onClientCreated) {
-        onClientCreated(createdClient);
+        onClientCreated(createdClient, createdProject, confirmationText);
       }
       onClose();
     } catch (err) {
@@ -182,13 +251,13 @@ const AddClientModal = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm transition-opacity duration-200"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/70 backdrop-blur-sm transition-opacity duration-200"
       aria-modal="true"
       role="dialog"
       aria-labelledby="add-client-title"
     >
       <div
-        className="bg-surface border border-border rounded-2xl w-full max-w-2xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200"
+        className="bg-surface border border-border rounded-t-2xl sm:rounded-2xl w-full max-w-2xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 pb-safe"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -223,6 +292,13 @@ const AddClientModal = ({
             <div className="flex items-start gap-3 p-4 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 text-sm">
               <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
               <span>{error}</span>
+            </div>
+          )}
+
+          {successMsg && (
+            <div className="flex items-start gap-3 p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-emerald-300 text-sm">
+              <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5 text-emerald-400" />
+              <span>{successMsg}</span>
             </div>
           )}
 
@@ -391,127 +467,230 @@ const AddClientModal = ({
             </div>
           </div>
 
-          {/* Optional Initial Service Section (Add mode only) */}
+          {/* Auto-Create Linked Agency Project Section (Add mode only) */}
           {!isEditMode && (
-          <div className="pt-2 border-t border-border/60">
-            <div className="flex items-center justify-between mb-3">
+            <div className="pt-4 border-t border-border/60 space-y-4">
               <div>
-                <span className="text-xs font-semibold uppercase tracking-wider text-primary">
-                  Initial Project / Service
+                <span className="text-xs font-semibold uppercase tracking-wider text-primary flex items-center gap-1.5">
+                  <Layers size={14} /> Auto-Assigned Agency Project
                 </span>
-                <p className="text-xs text-gray-400">
-                  Attach an initial project or service to this client now (optional)
+                <p className="text-xs text-gray-400 mt-0.5">
+                  A tracked project and 3 starter tasks will be created automatically when you add this client.
                 </p>
               </div>
-              <label className="relative inline-flex items-center cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={includeService}
-                  onChange={(e) => setIncludeService(e.target.checked)}
-                  className="sr-only peer"
-                />
-                <div className="w-11 h-6 bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
-              </label>
-            </div>
 
-            {includeService && (
-              <div className="p-4 rounded-xl bg-background border border-border space-y-4 animate-in fade-in duration-200">
+              <div className="p-4 rounded-xl bg-background border border-border space-y-4">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {/* Service Name */}
-                  <div className="md:col-span-2">
-                    <label className="block text-xs font-medium text-gray-300 mb-1.5">
-                      Service / Project Name <span className="text-red-400">*</span>
-                    </label>
-                    <input
-                      type="text"
-                      value={serviceName}
-                      onChange={(e) => setServiceName(e.target.value)}
-                      placeholder="e.g. Website Development, CRM Mobile App"
-                      className="w-full px-4 py-2.5 bg-surface border border-border rounded-xl text-white placeholder-gray-500 text-sm focus:border-primary"
-                    />
-                  </div>
-
-                  {/* Person In Charge (Intern) */}
+                  {/* Project Type Dropdown */}
                   <div>
                     <label className="block text-xs font-medium text-gray-300 mb-1.5">
-                      Person In Charge (Intern)
+                      Project Type
                     </label>
                     <select
-                      value={personInCharge}
-                      onChange={(e) => setPersonInCharge(e.target.value)}
+                      value={projectType}
+                      onChange={(e) => setProjectType(e.target.value)}
                       className="w-full px-4 py-2.5 bg-surface border border-border rounded-xl text-white text-sm focus:border-primary"
                     >
-                      <option value="">-- Select Person In Charge --</option>
-                      {interns.map((intern) => (
-                        <option key={intern._id || intern.id} value={intern._id || intern.id}>
-                          {intern.name} {intern.email ? `(${intern.email})` : ''}
+                      {PROJECT_TYPE_OPTIONS.map((pt) => (
+                        <option key={pt} value={pt}>
+                          {pt}
                         </option>
                       ))}
                     </select>
                   </div>
 
-                  {/* Service Status */}
+                  {/* Project Budget (Optional) */}
                   <div>
                     <label className="block text-xs font-medium text-gray-300 mb-1.5">
-                      Service Status
+                      Project Budget (₹) <span className="text-gray-500">(Optional)</span>
                     </label>
-                    <select
-                      value={serviceStatus}
-                      onChange={(e) => setServiceStatus(e.target.value)}
-                      className="w-full px-4 py-2.5 bg-surface border border-border rounded-xl text-white text-sm focus:border-primary"
-                    >
-                      <option value="Active">Active</option>
-                      <option value="Completed">Completed</option>
-                      <option value="On Hold">On Hold</option>
-                    </select>
-                  </div>
-
-                  {/* Agreed Price */}
-                  <div>
-                    <label className="block text-xs font-medium text-gray-300 mb-1.5">
-                      Agreed Price (₹) <span className="text-red-400">*</span>
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      value={agreedPrice}
-                      onChange={(e) => setAgreedPrice(e.target.value)}
-                      placeholder="e.g. 50000"
-                      className="w-full px-4 py-2.5 bg-surface border border-border rounded-xl text-white placeholder-gray-500 text-sm focus:border-primary"
-                    />
-                  </div>
-
-                  {/* Paid Amount */}
-                  <div>
-                    <label className="block text-xs font-medium text-gray-300 mb-1.5">
-                      Initial Paid Amount (₹)
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      value={paidAmount}
-                      onChange={(e) => setPaidAmount(e.target.value)}
-                      placeholder="e.g. 20000"
-                      className="w-full px-4 py-2.5 bg-surface border border-border rounded-xl text-white placeholder-gray-500 text-sm focus:border-primary"
-                    />
-                  </div>
-
-                  {/* Deadline */}
-                  <div>
-                    <label className="block text-xs font-medium text-gray-300 mb-1.5">
-                      Project Deadline
-                    </label>
-                    <input
-                      type="date"
-                      value={deadline}
-                      onChange={(e) => setDeadline(e.target.value)}
-                      className="w-full px-4 py-2.5 bg-surface border border-border rounded-xl text-white text-sm focus:border-primary"
-                    />
+                    <div className="relative">
+                      <IndianRupee className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="number"
+                        min="0"
+                        value={projectBudget}
+                        onChange={(e) => setProjectBudget(e.target.value)}
+                        placeholder="e.g. 75000"
+                        className="w-full pl-9 pr-4 py-2.5 bg-surface border border-border rounded-xl text-white placeholder-gray-500 text-sm focus:border-primary"
+                      />
+                    </div>
                   </div>
                 </div>
+
+                {/* Assign Team Multi-Select */}
+                <div>
+                  <label className="block text-xs font-medium text-gray-300 mb-2 flex items-center gap-1.5">
+                    <Users size={14} className="text-primary" />
+                    Assign Team ({assignedTeam.length} selected)
+                  </label>
+
+                  {loadingUsers ? (
+                    <div className="flex items-center gap-2 text-xs text-gray-400 py-2">
+                      <Loader2 size={14} className="animate-spin text-primary" /> Loading team members...
+                    </div>
+                  ) : (availableUsers.length > 0 ? availableUsers : interns).length === 0 ? (
+                    <p className="text-xs text-gray-500">No team members found.</p>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-40 overflow-y-auto pr-1 custom-scrollbar">
+                      {(availableUsers.length > 0 ? availableUsers : interns).map((member) => {
+                        const memberId = member._id || member.id;
+                        const isSelected = assignedTeam.includes(memberId);
+                        return (
+                          <button
+                            key={memberId}
+                            type="button"
+                            onClick={() => toggleTeamMember(memberId)}
+                            className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-left transition-colors cursor-pointer ${isSelected
+                                ? 'bg-primary/15 border-primary text-white'
+                                : 'bg-surface border-border text-gray-300 hover:border-primary/40'
+                              }`}
+                          >
+                            <div className="min-w-0">
+                              <p className="text-xs font-semibold truncate">{member.name}</p>
+                              <p className="text-[10px] text-gray-400 capitalize truncate">
+                                {member.role}
+                              </p>
+                            </div>
+                            <span
+                              className={`w-4 h-4 rounded flex items-center justify-center border shrink-0 ${isSelected
+                                  ? 'bg-primary border-primary text-white'
+                                  : 'border-gray-600'
+                                }`}
+                            >
+                              {isSelected && <Check size={11} />}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
               </div>
-            )}
-          </div>
+            </div>
+          )}
+
+          {/* Optional Initial Service Section (Add mode only) */}
+          {!isEditMode && (
+            <div className="pt-2 border-t border-border/60">
+              <div className="flex items-center justify-between mb-3">
+                <div>
+                  <span className="text-xs font-semibold uppercase tracking-wider text-primary">
+                    Initial Project / Service
+                  </span>
+                  <p className="text-xs text-gray-400">
+                    Attach an initial project or service to this client now (optional)
+                  </p>
+                </div>
+                <label className="relative inline-flex items-center cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={includeService}
+                    onChange={(e) => setIncludeService(e.target.checked)}
+                    className="sr-only peer"
+                  />
+                  <div className="w-11 h-6 bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
+                </label>
+              </div>
+
+              {includeService && (
+                <div className="p-4 rounded-xl bg-background border border-border space-y-4 animate-in fade-in duration-200">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {/* Service Name */}
+                    <div className="md:col-span-2">
+                      <label className="block text-xs font-medium text-gray-300 mb-1.5">
+                        Service / Project Name <span className="text-red-400">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        value={serviceName}
+                        onChange={(e) => setServiceName(e.target.value)}
+                        placeholder="e.g. Website Development, CRM Mobile App"
+                        className="w-full px-4 py-2.5 bg-surface border border-border rounded-xl text-white placeholder-gray-500 text-sm focus:border-primary"
+                      />
+                    </div>
+
+                    {/* Person In Charge (Intern) */}
+                    <div>
+                      <label className="block text-xs font-medium text-gray-300 mb-1.5">
+                        Person In Charge (Intern)
+                      </label>
+                      <select
+                        value={personInCharge}
+                        onChange={(e) => setPersonInCharge(e.target.value)}
+                        className="w-full px-4 py-2.5 bg-surface border border-border rounded-xl text-white text-sm focus:border-primary"
+                      >
+                        <option value="">-- Select Person In Charge --</option>
+                        {interns.map((intern) => (
+                          <option key={intern._id || intern.id} value={intern._id || intern.id}>
+                            {intern.name} {intern.email ? `(${intern.email})` : ''}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    {/* Service Status */}
+                    <div>
+                      <label className="block text-xs font-medium text-gray-300 mb-1.5">
+                        Service Status
+                      </label>
+                      <select
+                        value={serviceStatus}
+                        onChange={(e) => setServiceStatus(e.target.value)}
+                        className="w-full px-4 py-2.5 bg-surface border border-border rounded-xl text-white text-sm focus:border-primary"
+                      >
+                        <option value="Active">Active</option>
+                        <option value="Completed">Completed</option>
+                        <option value="On Hold">On Hold</option>
+                      </select>
+                    </div>
+
+                    {/* Agreed Price */}
+                    <div>
+                      <label className="block text-xs font-medium text-gray-300 mb-1.5">
+                        Agreed Price (₹) <span className="text-red-400">*</span>
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        value={agreedPrice}
+                        onChange={(e) => setAgreedPrice(e.target.value)}
+                        placeholder="e.g. 50000"
+                        className="w-full px-4 py-2.5 bg-surface border border-border rounded-xl text-white placeholder-gray-500 text-sm focus:border-primary"
+                      />
+                    </div>
+
+                    {/* Paid Amount */}
+                    <div>
+                      <label className="block text-xs font-medium text-gray-300 mb-1.5">
+                        Initial Paid Amount (₹)
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        value={paidAmount}
+                        onChange={(e) => setPaidAmount(e.target.value)}
+                        placeholder="e.g. 20000"
+                        className="w-full px-4 py-2.5 bg-surface border border-border rounded-xl text-white placeholder-gray-500 text-sm focus:border-primary"
+                      />
+                    </div>
+
+                    {/* Deadline */}
+                    <div>
+                      <label className="block text-xs font-medium text-gray-300 mb-1.5">
+                        Project Deadline
+                      </label>
+                      <input
+                        type="date"
+                        value={deadline}
+                        onChange={(e) => setDeadline(e.target.value)}
+                        className="w-full px-4 py-2.5 bg-surface border border-border rounded-xl text-white text-sm focus:border-primary"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
           )}
 
           {/* Footer Actions */}

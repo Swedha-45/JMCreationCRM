@@ -46,7 +46,7 @@
   }
 
   /* Keep base input styles inside @layer base so Tailwind utilities like pl-10, pl-11, px-3 always override */
-  input,
+  input:not([type="checkbox"]):not([type="radio"]),
   textarea,
   select {
     background-color: rgba(10, 28, 61, 0.72);
@@ -54,7 +54,22 @@
     border-radius: 0.65rem;
     padding: 0.75rem 1rem;
     color: var(--color-text-main);
+    font-size: 16px;
+    min-height: 44px;
     transition: border-color 0.25s ease, box-shadow 0.25s ease, background-color 0.25s ease;
+  }
+
+  @media (max-width: 767px) {
+    input:not([type="checkbox"]):not([type="radio"]),
+    textarea,
+    select {
+      font-size: 16px !important;
+      min-height: 44px;
+    }
+
+    button:not([data-compact-touch="true"]) {
+      min-height: 44px;
+    }
   }
 
   input:focus,
@@ -259,4 +274,8 @@
       font-size: 0.75rem !important;
     }
   }
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
 }

@@ -3,7 +3,7 @@ const Client = require('../models/Client');
 const Notification = require('../models/Notification');
 require('../models/User');
 
-const ALLOWED_STAGES = ['Development', 'Testing', 'Deployment', 'Completed', 'Cancelled'];
+const ALLOWED_STAGES = ['Planning', 'Development', 'Testing', 'Deployment', 'Completed', 'Cancelled'];
 
 // Helper to notify users cleanly without crashing main operation
 const sendProjectNotifications = async (userIds, title, message) => {
@@ -31,12 +31,14 @@ exports.createProject = async (req, res) => {
   try {
     const {
       projectName,
+      projectType,
       client,
       stage,
       assignedTeam,
       budget,
       paidAmount,
       deadline,
+      autoCreated,
       cancellationReason,
       cancelledBy,
     } = req.body;
@@ -80,12 +82,14 @@ exports.createProject = async (req, res) => {
 
     const project = await Project.create({
       projectName: projectName.trim(),
+      projectType: projectType || 'Other',
       client,
       stage: chosenStage,
       assignedTeam: Array.isArray(assignedTeam) ? assignedTeam : [],
       budget: Number(budget) || 0,
       paidAmount: Number(paidAmount) || 0,
       deadline: deadline || undefined,
+      autoCreated: Boolean(autoCreated),
       cancellationReason: chosenStage === 'Cancelled' ? cancellationReason.trim() : '',
       cancelledAt: chosenStage === 'Cancelled' ? new Date() : null,
       cancelledBy: chosenStage === 'Cancelled' ? cancelledBy || 'Director' : '',
@@ -148,6 +152,7 @@ exports.updateProject = async (req, res) => {
 
     const {
       projectName,
+      projectType,
       client,
       stage,
       assignedTeam,
@@ -162,7 +167,7 @@ exports.updateProject = async (req, res) => {
       if (!ALLOWED_STAGES.includes(stage)) {
         return res.status(400).json({
           success: false,
-          message: 'Invalid stage. Must be Development, Testing, Deployment, Completed, or Cancelled',
+          message: 'Invalid stage. Must be Planning, Development, Testing, Deployment, Completed, or Cancelled',
         });
       }
       if (stage === 'Cancelled') {
@@ -187,6 +192,9 @@ exports.updateProject = async (req, res) => {
 
     if (projectName !== undefined && projectName.trim()) {
       existing.projectName = projectName.trim();
+    }
+    if (projectType !== undefined && projectType) {
+      existing.projectType = projectType;
     }
     if (client !== undefined && client) {
       existing.client = client;
@@ -247,7 +255,7 @@ exports.updateProjectStage = async (req, res) => {
     if (!stage || !ALLOWED_STAGES.includes(stage)) {
       return res.status(400).json({
         success: false,
-        message: 'Invalid stage. Must be Development, Testing, Deployment, Completed, or Cancelled',
+        message: 'Invalid stage. Must be Planning, Development, Testing, Deployment, Completed, or Cancelled',
       });
     }
 

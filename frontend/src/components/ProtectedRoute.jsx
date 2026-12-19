@@ -17,9 +17,12 @@ const ProtectedRoute = ({ allowedRoles, children }) => {
   }
 
   if (allowedRoles && !allowedRoles.includes(user.role)) {
-    // Lock down: Clients are immediately redirected to their portal if they try to access restricted views
+    // Lock down: Clients and Accountants are redirected strictly to their dedicated portals
     if (user.role === 'client') {
       return <Navigate to="/my-portal" replace />;
+    }
+    if (user.role === 'accountant') {
+      return <Navigate to="/accounts" replace />;
     }
     return <Navigate to="/unauthorized" replace />;
   }

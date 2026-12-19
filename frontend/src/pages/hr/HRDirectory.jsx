@@ -1,9 +1,12 @@
 import { useState, useEffect, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import api from '../../api/axios';
+import { useAuth } from '../../context/AuthContext';
 import {
   Users, UserPlus, Mail, Search, CheckCircle2, AlertCircle,
   Loader2, RefreshCw, Send, X, Clock, Copy, Check, Key, Trash2,
-  LayoutGrid, List, CheckSquare, XCircle, Calendar, Shield
+  LayoutGrid, List, CheckSquare, XCircle, Calendar, Shield,
+  Eye, Phone, Briefcase, ArrowRight
 } from 'lucide-react';
 
 const GitHubIcon = ({ size = 14 }) => (
@@ -22,6 +25,10 @@ const LinkedInIcon = ({ size = 14 }) => (
 );
 
 const HRDirectory = () => {
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const currentUserId = user?._id || user?.id;
+
   // Tabs: 'directory' | 'attendance' | 'leaves'
   const [activeTab, setActiveTab] = useState('directory');
 
@@ -31,6 +38,15 @@ const HRDirectory = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [roleFilter, setRoleFilter] = useState('all');
   const [viewMode, setViewMode] = useState('list'); // 'list' | 'grid'
+
+  // User Profile Modal State
+  const [selectedUser, setSelectedUser] = useState(null);
+  const [isProfileOpen, setIsProfileOpen] = useState(false);
+  const [loadingProfile, setLoadingProfile] = useState(false);
+  const [profileError, setProfileError] = useState('');
+  const [resettingPassword, setResettingPassword] = useState(false);
+  const [resetPasswordValue, setResetPasswordValue] = useState('');
+  const [resetPasswordError, setResetPasswordError] = useState('');
 
   // Invite Form State
   const [name, setName] = useState('');
@@ -101,14 +117,78 @@ const HRDirectory = () => {
     }
   };
 
+  const handleViewProfile = async (member) => {
+    setSelectedUser({
+      user: member,
+      attendanceSummary: { totalRecords: 0, totalMinutes: 0 },
+      tasksAssignedCount: 0,
+    });
+    setProfileError('');
+    setResetPasswordValue('');
+    setResetPasswordError('');
+    setIsProfileOpen(true);
+    setLoadingProfile(true);
+
+    try {
+      const response = await api.get(`/users/${member._id}`);
+      if (response.data?.data) {
+        setSelectedUser(response.data.data);
+      }
+    } catch (err) {
+      setProfileError(err.response?.data?.message || 'Failed to load full profile details.');
+    } finally {
+      setLoadingProfile(false);
+    }
+  };
+
+  const handleCloseProfile = () => {
+    setIsProfileOpen(false);
+    setProfileError('');
+    setResetPasswordValue('');
+    setResetPasswordError('');
+  };
+
+  const handleResetPassword = async (userId) => {
+    setResettingPassword(true);
+    setResetPasswordError('');
+    setResetPasswordValue('');
+
+    try {
+      const response = await api.put(`/users/${userId}/reset-password`);
+      const newPwd = response.data?.newPassword || response.data?.tempPasswordPlain || '';
+      if (newPwd) {
+        setResetPasswordValue(newPwd);
+        setSelectedUser((prev) =>
+          prev
+            ? {
+                ...prev,
+                user: { ...prev.user, tempPasswordPlain: newPwd },
+              }
+            : prev
+        );
+      }
+    } catch (err) {
+      setResetPasswordError(err.response?.data?.message || 'Failed to reset password.');
+    } finally {
+      setResettingPassword(false);
+    }
+  };
+
   const handleDeleteUser = async (id, userName) => {
-    if (!window.confirm(`Are you sure you want to delete ${userName}? This action cannot be undone.`)) {
+    if (currentUserId && String(currentUserId) === String(id)) {
+      return;
+    }
+
+    if (!window.confirm(`Are you sure you want to permanently delete ${userName}?`)) {
       return;
     }
 
     try {
       await api.delete(`/users/${id}`);
       setTeamMembers((prev) => prev.filter((member) => member._id !== id));
+      if (selectedUser?.user?._id === id) {
+        handleCloseProfile();
+      }
     } catch (err) {
       alert(err.response?.data?.message || 'Failed to delete user');
     }
@@ -215,19 +295,20 @@ const HRDirectory = () => {
     }
   };
 
-  // Role Badge Styling Helper
+  // Role Badge Styling Helper (Director = Gold, Employee = Blue, Intern = Teal, Client = Purple)
   const getRoleBadge = (userRole) => {
-    const formatted = userRole ? userRole.charAt(0).toUpperCase() + userRole.slice(1).toLowerCase() : 'User';
     switch (userRole) {
       case 'director':
-        return <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-purple-500/15 border border-purple-500/30 text-purple-400">Director</span>;
+        return <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/15 border border-amber-500/30 text-amber-400">Director</span>;
+      case 'accountant':
+        return <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/15 border border-emerald-500/30 text-emerald-400">Accountant</span>;
       case 'employee':
         return <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-500/15 border border-blue-500/30 text-blue-400">Employee</span>;
       case 'client':
-        return <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-teal-500/15 border border-teal-500/30 text-teal-400">Client</span>;
+        return <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-purple-500/15 border border-purple-500/30 text-purple-400">Client</span>;
       case 'intern':
       default:
-        return <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-500/15 border border-indigo-500/30 text-indigo-400">Intern</span>;
+        return <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-teal-500/15 border border-teal-500/30 text-teal-400">Intern</span>;
     }
   };
 
@@ -242,6 +323,19 @@ const HRDirectory = () => {
 
   const formatTime = (iso) =>
     iso ? new Date(iso).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true }) : '--:--';
+
+  const getSocialLinks = (member) => ({
+    ghHref: member?.githubUrl
+      ? member.githubUrl.startsWith('http')
+        ? member.githubUrl
+        : `https://github.com/${member.githubUrl.replace(/^@/, '')}`
+      : '',
+    liHref: member?.linkedinId
+      ? member.linkedinId.startsWith('http')
+        ? member.linkedinId
+        : `https://www.linkedin.com/in/${member.linkedinId.replace(/^@/, '')}`
+      : '',
+  });
 
   return (
     <div className="max-w-7xl mx-auto space-y-8 pb-12 animate-in fade-in duration-300">
@@ -393,6 +487,7 @@ const HRDirectory = () => {
                 >
                   <option value="intern">Intern</option>
                   <option value="employee">Employee</option>
+                  <option value="accountant">Accountant</option>
                   <option value="client">Client</option>
                   <option value="director">Director</option>
                 </select>
@@ -426,7 +521,7 @@ const HRDirectory = () => {
             <div className="flex flex-wrap items-center gap-3 w-full lg:w-auto justify-between lg:justify-end">
               {/* Role Filter */}
               <div className="flex flex-wrap items-center gap-1.5">
-                {['all', 'intern', 'employee', 'director', 'client'].map((r) => (
+                {['all', 'intern', 'employee', 'accountant', 'director', 'client'].map((r) => (
                   <button
                     key={r}
                     onClick={() => setRoleFilter(r)}
@@ -483,21 +578,14 @@ const HRDirectory = () => {
               {/* Mobile Stacked Cards (< md) */}
               <div className="grid grid-cols-1 gap-3 md:hidden">
                 {filteredMembers.map((member) => {
-                  const ghHref = member.githubUrl
-                    ? member.githubUrl.startsWith('http')
-                      ? member.githubUrl
-                      : `https://github.com/${member.githubUrl.replace(/^@/, '')}`
-                    : '';
-                  const liHref = member.linkedinId
-                    ? member.linkedinId.startsWith('http')
-                      ? member.linkedinId
-                      : `https://www.linkedin.com/in/${member.linkedinId.replace(/^@/, '')}`
-                    : '';
+                  const { ghHref, liHref } = getSocialLinks(member);
+                  const isSelf = currentUserId && String(currentUserId) === String(member._id);
 
                   return (
                     <div
                       key={member._id}
-                      className="bg-surface border border-border rounded-2xl p-4 space-y-3 shadow-lg"
+                      onClick={() => handleViewProfile(member)}
+                      className="bg-surface border border-border hover:border-primary/40 rounded-2xl p-4 space-y-3 shadow-lg cursor-pointer transition-colors"
                     >
                       <div className="flex items-start justify-between gap-3">
                         <div className="flex items-center gap-3 min-w-0">
@@ -505,20 +593,38 @@ const HRDirectory = () => {
                             {member.name?.charAt(0).toUpperCase()}
                           </div>
                           <div className="min-w-0">
-                            <div className="font-semibold text-white truncate">{member.name}</div>
+                            <div className="font-semibold text-white truncate flex items-center gap-1.5">
+                              <span className="truncate">{member.name}</span>
+                              {isSelf && (
+                                <span className="px-1.5 py-0.5 text-[10px] font-semibold rounded bg-primary/15 text-primary border border-primary/20 shrink-0">
+                                  You
+                                </span>
+                              )}
+                            </div>
                             <div className="text-xs text-gray-400 truncate">{member.email}</div>
                           </div>
                         </div>
 
-                        {member.role !== 'director' && (
+                        <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
                           <button
-                            onClick={() => handleDeleteUser(member._id, member.name)}
-                            className="p-2 rounded-lg text-gray-400 hover:text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer shrink-0"
-                            title="Delete Member"
+                            type="button"
+                            onClick={() => handleViewProfile(member)}
+                            className="p-2 rounded-lg text-gray-400 hover:text-primary hover:bg-primary/10 transition-colors cursor-pointer"
+                            title="View Profile"
                           >
-                            <Trash2 size={16} />
+                            <Eye size={16} />
                           </button>
-                        )}
+                          {!isSelf && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteUser(member._id, member.name)}
+                              className="p-2 rounded-lg text-gray-400 hover:text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer"
+                              title="Delete Member"
+                            >
+                              <Trash2 size={16} />
+                            </button>
+                          )}
+                        </div>
                       </div>
 
                       <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border/60">
@@ -531,7 +637,7 @@ const HRDirectory = () => {
                         </div>
 
                         {(ghHref || liHref) && (
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
                             {ghHref && (
                               <a
                                 href={ghHref}
@@ -576,30 +682,33 @@ const HRDirectory = () => {
                   </thead>
                   <tbody className="divide-y divide-border">
                     {filteredMembers.map((member) => {
-                      const ghHref = member.githubUrl
-                        ? member.githubUrl.startsWith('http')
-                          ? member.githubUrl
-                          : `https://github.com/${member.githubUrl.replace(/^@/, '')}`
-                        : '';
-                      const liHref = member.linkedinId
-                        ? member.linkedinId.startsWith('http')
-                          ? member.linkedinId
-                          : `https://www.linkedin.com/in/${member.linkedinId.replace(/^@/, '')}`
-                        : '';
+                      const { ghHref, liHref } = getSocialLinks(member);
+                      const isSelf = currentUserId && String(currentUserId) === String(member._id);
 
                       return (
-                        <tr key={member._id} className="hover:bg-white/[0.02] transition-colors">
+                        <tr
+                          key={member._id}
+                          onClick={() => handleViewProfile(member)}
+                          className="hover:bg-white/[0.03] transition-colors cursor-pointer"
+                        >
                           <td className="p-4 flex items-center gap-3">
                             <div className="w-9 h-9 rounded-xl bg-primary/10 border border-primary/20 text-primary flex items-center justify-center font-bold text-sm shadow-inner shrink-0">
                               {member.name?.charAt(0).toUpperCase()}
                             </div>
                             <div className="min-w-0">
-                              <div className="font-medium text-white truncate">{member.name}</div>
+                              <div className="font-medium text-white truncate flex items-center gap-1.5">
+                                <span className="truncate">{member.name}</span>
+                                {isSelf && (
+                                  <span className="px-1.5 py-0.5 text-[10px] font-semibold rounded bg-primary/15 text-primary border border-primary/20 shrink-0">
+                                    You
+                                  </span>
+                                )}
+                              </div>
                               <div className="text-xs text-gray-500 truncate">{member.email}</div>
                             </div>
                           </td>
                           <td className="p-4">{getRoleBadge(member.role)}</td>
-                          <td className="p-4">
+                          <td className="p-4" onClick={(e) => e.stopPropagation()}>
                             {ghHref || liHref ? (
                               <div className="flex items-center gap-2">
                                 {ghHref && (
@@ -635,11 +744,20 @@ const HRDirectory = () => {
                               Active
                             </span>
                           </td>
-                          <td className="p-4 text-right">
+                          <td className="p-4 text-right" onClick={(e) => e.stopPropagation()}>
                             <div className="flex items-center justify-end gap-1">
-                              {/* Delete Button (disallow deleting director) */}
-                              {member.role !== 'director' && (
+                              <button
+                                type="button"
+                                onClick={() => handleViewProfile(member)}
+                                className="p-2 rounded-lg text-gray-400 hover:text-primary hover:bg-primary/10 transition-colors cursor-pointer"
+                                title="View Profile"
+                              >
+                                <Eye size={16} />
+                              </button>
+                              {/* Delete Button (available for all roles except logged-in user) */}
+                              {!isSelf && (
                                 <button
+                                  type="button"
                                   onClick={() => handleDeleteUser(member._id, member.name)}
                                   className="p-2 rounded-lg text-gray-400 hover:text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer"
                                   title="Delete Member"
@@ -660,29 +778,22 @@ const HRDirectory = () => {
             /* --- 2. GRID VIEW (grid-cols-1 sm:grid-cols-2 lg:grid-cols-3) --- */
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
               {filteredMembers.map((member) => {
-                const ghHref = member.githubUrl
-                  ? member.githubUrl.startsWith('http')
-                    ? member.githubUrl
-                    : `https://github.com/${member.githubUrl.replace(/^@/, '')}`
-                  : '';
-                const liHref = member.linkedinId
-                  ? member.linkedinId.startsWith('http')
-                    ? member.linkedinId
-                    : `https://www.linkedin.com/in/${member.linkedinId.replace(/^@/, '')}`
-                  : '';
+                const { ghHref, liHref } = getSocialLinks(member);
+                const isSelf = currentUserId && String(currentUserId) === String(member._id);
 
                 return (
                   <div
                     key={member._id}
-                    className="bg-surface border border-border hover:border-primary/50 p-5 rounded-2xl shadow-lg transition-all flex flex-col justify-between group"
+                    onClick={() => handleViewProfile(member)}
+                    className="bg-surface border border-border hover:border-primary/50 p-5 rounded-2xl shadow-lg transition-all flex flex-col justify-between group cursor-pointer"
                   >
                     <div>
-                      {/* Top Row: Avatar & Delete */}
+                      {/* Top Row: Avatar & Actions */}
                       <div className="flex items-start justify-between mb-4">
                         <div className="w-12 h-12 rounded-2xl bg-primary/10 border border-primary/20 text-primary flex items-center justify-center font-bold text-lg shadow-inner">
                           {member.name?.charAt(0).toUpperCase()}
                         </div>
-                        <div className="flex items-center gap-1">
+                        <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
                           {ghHref && (
                             <a
                               href={ghHref}
@@ -705,8 +816,17 @@ const HRDirectory = () => {
                               <LinkedInIcon size={15} />
                             </a>
                           )}
-                          {member.role !== 'director' && (
+                          <button
+                            type="button"
+                            onClick={() => handleViewProfile(member)}
+                            className="p-1.5 rounded-lg text-gray-400 hover:text-primary hover:bg-primary/10 transition-colors cursor-pointer"
+                            title="View Profile"
+                          >
+                            <Eye size={15} />
+                          </button>
+                          {!isSelf && (
                             <button
+                              type="button"
                               onClick={() => handleDeleteUser(member._id, member.name)}
                               className="p-1.5 rounded-lg text-gray-400 hover:text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer"
                               title="Delete Member"
@@ -718,8 +838,13 @@ const HRDirectory = () => {
                       </div>
 
                       {/* Name & Email */}
-                      <h3 className="font-bold text-white text-base group-hover:text-primary transition-colors truncate">
-                        {member.name}
+                      <h3 className="font-bold text-white text-base group-hover:text-primary transition-colors truncate flex items-center gap-2">
+                        <span className="truncate">{member.name}</span>
+                        {isSelf && (
+                          <span className="px-1.5 py-0.5 text-[10px] font-semibold rounded bg-primary/15 text-primary border border-primary/20 shrink-0">
+                            You
+                          </span>
+                        )}
                       </h3>
                       <p className="text-xs text-gray-400 mt-0.5 truncate">{member.email}</p>
                     </div>
@@ -754,7 +879,54 @@ const HRDirectory = () => {
               </button>
             </div>
 
-            <div className="overflow-x-auto">
+            {/* Mobile Attendance Cards (< md) */}
+            <div className="md:hidden divide-y divide-border">
+              {loadingAttendance ? (
+                <div className="p-8 text-center text-primary">
+                  <Loader2 size={24} className="animate-spin mx-auto" />
+                </div>
+              ) : attendanceLogs.length === 0 ? (
+                <div className="p-8 text-center text-gray-500 text-sm">No records found.</div>
+              ) : (
+                attendanceLogs.map((log) => (
+                  <div key={log._id} className="p-4 space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-white truncate">
+                          {log.user?.name || 'Unknown'}
+                        </p>
+                        <p className="text-xs text-gray-500 truncate">{log.user?.email}</p>
+                        <p className="text-[11px] text-gray-400 mt-0.5">{log.date}</p>
+                      </div>
+                      <span className="px-2.5 py-1 bg-primary/10 text-primary border border-primary/20 rounded-lg font-bold font-mono text-xs shrink-0">
+                        {Math.floor((log.totalMinutes || 0) / 60)}h {(log.totalMinutes || 0) % 60}m
+                      </span>
+                    </div>
+                    {log.sessions?.length > 0 && (
+                      <div className="space-y-1 pt-2 border-t border-border/60">
+                        {log.sessions.map((session, idx) => (
+                          <div key={idx} className="text-xs text-gray-400 flex items-center gap-2">
+                            <Clock size={12} className="text-gray-500 shrink-0" />
+                            <span>S{idx + 1}:</span>
+                            <span className="font-mono text-gray-300">
+                              {formatTime(session.punchIn)} -{' '}
+                              {session.punchOut ? (
+                                formatTime(session.punchOut)
+                              ) : (
+                                <span className="text-emerald-400 font-bold">Active</span>
+                              )}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+
+            {/* Desktop Table (>= md) */}
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead className="bg-background text-gray-400 text-xs uppercase border-b border-border">
                   <tr>
@@ -831,7 +1003,82 @@ const HRDirectory = () => {
               </div>
             </div>
 
-            <div className="overflow-x-auto">
+            {/* Mobile Leave Request Cards (< md) */}
+            <div className="md:hidden divide-y divide-border">
+              {loadingLeaves ? (
+                <div className="p-8 text-center text-primary">
+                  <Loader2 size={24} className="animate-spin mx-auto" />
+                </div>
+              ) : leaveRequests.length === 0 ? (
+                <div className="p-8 text-center text-gray-500 text-sm">
+                  No leave requests submitted in the database yet.
+                </div>
+              ) : (
+                leaveRequests.map((req) => {
+                  const fromStr = req.fromDate
+                    ? new Date(req.fromDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+                    : '';
+                  const toStr = req.toDate
+                    ? new Date(req.toDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+                    : '';
+                  return (
+                    <div key={req._id} className="p-4 space-y-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-white truncate">
+                            {req.user?.name || 'Team Member'}
+                          </p>
+                          <p className="text-xs text-gray-500 truncate">{req.user?.email || ''}</p>
+                          <p className="text-xs text-primary font-medium mt-1">
+                            {fromStr === toStr ? fromStr : `${fromStr} - ${toStr}`}
+                          </p>
+                        </div>
+                        {req.status === 'Approved' ? (
+                          <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 shrink-0">
+                            Approved
+                          </span>
+                        ) : req.status === 'Rejected' ? (
+                          <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-red-500/15 border border-red-500/30 text-red-400 shrink-0">
+                            Rejected
+                          </span>
+                        ) : (
+                          <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/15 border border-amber-500/30 text-amber-400 shrink-0">
+                            Pending
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-gray-300 leading-relaxed">{req.reason}</p>
+                      <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-border/60">
+                        <button
+                          onClick={() => handleLeaveStatusChange(req._id, 'Approved')}
+                          disabled={req.status === 'Approved'}
+                          className="flex-1 px-3 py-2 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-400 text-xs font-semibold rounded-lg flex items-center justify-center gap-1 cursor-pointer disabled:opacity-40"
+                        >
+                          <CheckSquare size={13} /> Approve
+                        </button>
+                        <button
+                          onClick={() => handleLeaveStatusChange(req._id, 'Rejected')}
+                          disabled={req.status === 'Rejected'}
+                          className="flex-1 px-3 py-2 bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 text-red-400 text-xs font-semibold rounded-lg flex items-center justify-center gap-1 cursor-pointer disabled:opacity-40"
+                        >
+                          <XCircle size={13} /> Reject
+                        </button>
+                        <button
+                          onClick={() => handleDeleteLeave(req._id)}
+                          className="p-2 bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 text-red-400 rounded-lg cursor-pointer"
+                          title="Delete leave request"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            {/* Desktop Table (>= md) */}
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead className="bg-background text-gray-400 text-xs uppercase border-b border-border">
                   <tr>
@@ -940,6 +1187,276 @@ const HRDirectory = () => {
           </div>
         </div>
       )}
+
+      {/* ======================================================== */}
+      {/* --- USER PROFILE MODAL / DRAWER --- */}
+      {/* ======================================================== */}
+      {isProfileOpen && selectedUser?.user && (() => {
+        const profileUser = selectedUser.user;
+        const attendanceSummary = selectedUser.attendanceSummary || { totalRecords: 0, totalMinutes: 0 };
+        const tasksAssignedCount = selectedUser.tasksAssignedCount ?? 0;
+        const isCurrentProfile = currentUserId && String(currentUserId) === String(profileUser._id);
+        const { ghHref, liHref } = getSocialLinks(profileUser);
+        const joinedDate = profileUser.createdAt
+          ? new Date(profileUser.createdAt).toLocaleDateString('en-US', {
+              month: 'short',
+              day: 'numeric',
+              year: 'numeric',
+            })
+          : 'Unknown';
+        const phoneNumber = profileUser.whatsappNumber || profileUser.phone || 'Not provided';
+        const totalHrs = Math.floor((attendanceSummary.totalMinutes || 0) / 60);
+        const totalMins = (attendanceSummary.totalMinutes || 0) % 60;
+
+        return (
+          <div
+            onClick={handleCloseProfile}
+            className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm p-0 sm:p-4 animate-in fade-in duration-200"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="bg-surface border border-border rounded-t-2xl sm:rounded-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto shadow-2xl p-5 sm:p-6 pb-safe space-y-6"
+            >
+              {/* Modal Header */}
+              <div className="flex items-start justify-between gap-4">
+                <div className="flex items-center gap-4 min-w-0">
+                  <div className="w-16 h-16 rounded-2xl bg-primary/15 border border-primary/30 text-primary flex items-center justify-center font-extrabold text-2xl shadow-inner shrink-0">
+                    {profileUser.name?.charAt(0).toUpperCase() || '?'}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-lg sm:text-xl font-bold text-white truncate">
+                        {profileUser.name}
+                      </h3>
+                      {getRoleBadge(profileUser.role)}
+                    </div>
+                    <p className="text-xs sm:text-sm text-gray-400 truncate mt-1 flex items-center gap-1.5">
+                      <Mail size={13} className="text-gray-500 shrink-0" />
+                      <span className="truncate">{profileUser.email}</span>
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleCloseProfile}
+                  className="p-2 rounded-xl text-gray-400 hover:text-white hover:bg-white/5 transition-colors cursor-pointer shrink-0"
+                  title="Close"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              {profileError && (
+                <div className="p-3 bg-red-500/10 border border-red-500/30 rounded-xl text-xs text-red-400 flex items-center gap-2">
+                  <AlertCircle size={15} className="shrink-0" />
+                  <span>{profileError}</span>
+                </div>
+              )}
+
+              {/* Contact & Joined Details */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="bg-background/80 border border-border rounded-xl p-3.5">
+                  <span className="text-[11px] uppercase tracking-wider text-gray-500 font-semibold flex items-center gap-1.5">
+                    <Phone size={12} className="text-primary" /> Phone / WhatsApp
+                  </span>
+                  <p className="text-sm font-medium text-white mt-1 truncate">{phoneNumber}</p>
+                </div>
+
+                <div className="bg-background/80 border border-border rounded-xl p-3.5">
+                  <span className="text-[11px] uppercase tracking-wider text-gray-500 font-semibold flex items-center gap-1.5">
+                    <Calendar size={12} className="text-primary" /> Joined Date
+                  </span>
+                  <p className="text-sm font-medium text-white mt-1">{joinedDate}</p>
+                </div>
+              </div>
+
+              {/* Quick Stats */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <h4 className="text-xs font-semibold uppercase tracking-wider text-gray-400">
+                    Activity Summary
+                  </h4>
+                  {loadingProfile && (
+                    <span className="text-xs text-primary flex items-center gap-1.5">
+                      <Loader2 size={12} className="animate-spin" /> Syncing stats...
+                    </span>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="bg-background border border-border rounded-xl p-4">
+                    <div className="flex items-center gap-2 text-xs text-gray-400">
+                      <Clock size={14} className="text-primary shrink-0" />
+                      <span>Attendance Records</span>
+                    </div>
+                    <div className="text-2xl font-extrabold text-white mt-1.5">
+                      {loadingProfile ? '—' : attendanceSummary.totalRecords}
+                    </div>
+                    <p className="text-[11px] text-gray-500 mt-0.5">
+                      {loadingProfile ? 'Loading...' : `${totalHrs}h ${totalMins}m worked`}
+                    </p>
+                  </div>
+
+                  <div className="bg-background border border-border rounded-xl p-4">
+                    <div className="flex items-center gap-2 text-xs text-gray-400">
+                      <Briefcase size={14} className="text-primary shrink-0" />
+                      <span>Tasks Assigned</span>
+                    </div>
+                    <div className="text-2xl font-extrabold text-white mt-1.5">
+                      {loadingProfile ? '—' : tasksAssignedCount}
+                    </div>
+                    <p className="text-[11px] text-gray-500 mt-0.5">Total assigned tasks</p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Account Credentials Section */}
+              <div className="bg-background border border-border rounded-xl p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h4 className="text-xs font-semibold uppercase tracking-wider text-gray-400 flex items-center gap-1.5">
+                    <Key size={13} className="text-primary" /> Account Credentials
+                  </h4>
+                  <button
+                    type="button"
+                    onClick={() => handleResetPassword(profileUser._id)}
+                    disabled={resettingPassword || loadingProfile}
+                    className="px-3 py-1.5 rounded-lg bg-primary/15 hover:bg-primary/25 border border-primary/30 text-primary text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    {resettingPassword ? (
+                      <Loader2 size={13} className="animate-spin" />
+                    ) : (
+                      <Key size={13} />
+                    )}
+                    Reset Password
+                  </button>
+                </div>
+
+                {resetPasswordError && (
+                  <div className="p-2.5 bg-red-500/10 border border-red-500/30 rounded-lg text-xs text-red-400 flex items-center gap-2">
+                    <AlertCircle size={14} className="shrink-0" />
+                    <span>{resetPasswordError}</span>
+                  </div>
+                )}
+
+                {loadingProfile ? (
+                  <p className="text-xs text-gray-500">Checking credential status...</p>
+                ) : profileUser.tempPasswordPlain ? (
+                  <div className="space-y-1.5">
+                    <p className="text-xs text-amber-300/90 font-medium">
+                      Temporary Password (Not changed yet):
+                    </p>
+                    <div className="flex items-center justify-between gap-2 bg-surface border border-border rounded-lg px-3 py-2">
+                      <code className="text-xs font-mono text-emerald-400 font-bold break-all">
+                        {profileUser.tempPasswordPlain}
+                      </code>
+                      <button
+                        type="button"
+                        onClick={() => handleCopy(profileUser.tempPasswordPlain, 'modal-temp-password')}
+                        className="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-white/5 transition-colors cursor-pointer shrink-0"
+                        title="Copy temporary password"
+                      >
+                        {copiedField === 'modal-temp-password' ? (
+                          <Check size={14} className="text-emerald-400" />
+                        ) : (
+                          <Copy size={14} />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <p className="text-xs text-gray-400 leading-relaxed">
+                    Password has been securely set by the user. Use Reset Password if they forgot it.
+                  </p>
+                )}
+
+                {resetPasswordValue && (
+                  <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 space-y-1.5 animate-in fade-in">
+                    <p className="text-xs font-semibold text-emerald-300 flex items-center gap-1.5">
+                      <CheckCircle2 size={14} /> Password Reset Complete — Share New Temporary Password:
+                    </p>
+                    <div className="flex items-center justify-between gap-2 bg-surface/90 border border-emerald-500/30 rounded-lg px-3 py-2">
+                      <code className="text-xs font-mono text-emerald-400 font-bold break-all">
+                        {resetPasswordValue}
+                      </code>
+                      <button
+                        type="button"
+                        onClick={() => handleCopy(resetPasswordValue, 'modal-reset-password')}
+                        className="p-1.5 rounded-lg text-emerald-300 hover:text-white hover:bg-white/5 transition-colors cursor-pointer shrink-0"
+                        title="Copy new password"
+                      >
+                        {copiedField === 'modal-reset-password' ? (
+                          <Check size={14} className="text-emerald-400" />
+                        ) : (
+                          <Copy size={14} />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Social Links (if present) */}
+              {(ghHref || liHref) && (
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  {ghHref && (
+                    <a
+                      href={ghHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-3 py-1.5 rounded-xl bg-background border border-border text-xs text-gray-300 hover:text-white hover:border-primary/40 inline-flex items-center gap-2 transition-colors"
+                    >
+                      <GitHubIcon size={14} /> GitHub
+                    </a>
+                  )}
+                  {liHref && (
+                    <a
+                      href={liHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-3 py-1.5 rounded-xl bg-background border border-border text-xs text-primary hover:text-white hover:border-primary/40 inline-flex items-center gap-2 transition-colors"
+                    >
+                      <LinkedInIcon size={14} /> LinkedIn
+                    </a>
+                  )}
+                </div>
+              )}
+
+              {/* Footer Actions */}
+              <div className="pt-4 border-t border-border flex flex-wrap items-center justify-between gap-3">
+                {isCurrentProfile ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleCloseProfile();
+                      navigate('/profile');
+                    }}
+                    className="px-4 py-2 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer"
+                  >
+                    View Full Profile <ArrowRight size={14} />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteUser(profileUser._id, profileUser.name)}
+                    className="px-3.5 py-2 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-400 text-xs font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer"
+                  >
+                    <Trash2 size={14} /> Delete User
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={handleCloseProfile}
+                  className="px-4 py-2 rounded-xl bg-background hover:bg-white/5 border border-border text-gray-300 text-xs font-semibold transition-colors cursor-pointer ml-auto"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
     </div>
   );

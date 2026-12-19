@@ -37,25 +37,38 @@ exports.generateAndSaveDocument = async (req, res) => {
     // 2. Generate PDF stream to response while capturing the full binary Buffer
     const pdfBuffer = await generateInvoicePDF(invoiceData, docType, res);
 
+    const totalAmount = Number(invoiceData.totalAmount) || 0;
+    const paidAmount = Number(invoiceData.paidAmount) || 0;
+    const balanceDue = Math.max(0, totalAmount - paidAmount);
+    const inferredDivision =
+      invoiceData.division ||
+      (String(templateType || '').toLowerCase().startsWith('jina') ? 'Jina Groups' : 'JM Creations');
+    const inferredStatus =
+      totalAmount > 0 && balanceDue <= 0 ? 'Paid' : paidAmount > 0 ? 'Partially Paid' : 'Sent';
+
     // 3. Save to MongoDB with pdfData buffer and full item metadata
     await Document.create({
       clientId: invoiceData.clientId,
       createdBy: req.user.id,
       templateType: templateType,
+      division: inferredDivision,
+      status: inferredStatus,
       invoiceNo: invoiceData.invoiceNo,
       date: invoiceData.date,
       items: invoiceData.items,
-      totalAmount: invoiceData.totalAmount,
-      paidAmount: invoiceData.paidAmount || 0,
-      dueAmount: (invoiceData.totalAmount || 0) - (invoiceData.paidAmount || 0),
+      totalAmount,
+      paidAmount,
+      dueAmount: balanceDue,
+      balanceDue,
       discount: invoiceData.discount || 0,
-      taxableValue: invoiceData.taxableValue || invoiceData.totalAmount || 0,
+      taxableValue: invoiceData.taxableValue || totalAmount || 0,
       cgst: invoiceData.cgst || 0,
       sgst: invoiceData.sgst || 0,
       clientName: invoiceData.clientName,
       clientAddress: invoiceData.clientAddress,
       clientGstin: invoiceData.clientGstin,
       clientMobile: invoiceData.clientMobile,
+      terms: invoiceData.terms ? String(invoiceData.terms).trim() : '',
       pdfData: pdfBuffer,
       pdfContentType: 'application/pdf',
     });
@@ -88,7 +101,7 @@ exports.getClientDocuments = async (req, res) => {
  */
 exports.viewDocumentPDF = async (req, res) => {
   try {
-    const doc = await Document.findById(req.params.id);
+    const doc = await Document.findById(req.params.id).populate('approvedBy', 'name email');
     if (!doc) {
       return res.status(404).json({ success: false, message: 'Document not found' });
     }
@@ -131,6 +144,15 @@ exports.viewDocumentPDF = async (req, res) => {
       else if (templateType.includes('proforma')) docType = 'proforma';
       else if (templateType.includes('tax')) docType = 'tax_invoice';
 
+      const isDocApproved = doc.status === 'Approved' || Boolean(doc.approvedBy);
+      const approvedDateStr = doc.approvedAt
+        ? new Date(doc.approvedAt).toLocaleDateString('en-IN', {
+            day: '2-digit',
+            month: 'short',
+            year: 'numeric',
+          })
+        : '';
+
       const invoiceData = {
         clientId: doc.clientId,
         invoiceNo: doc.invoiceNo,
@@ -154,6 +176,10 @@ exports.viewDocumentPDF = async (req, res) => {
         sgst: doc.sgst || 0,
         templateType: templateType,
         amountInWords: numberToWords.toWords(Math.round(doc.totalAmount || 0)) + " only",
+        isApproved: isDocApproved,
+        approvedByName: doc.approvedBy?.name || 'Director',
+        approvedDateStr,
+        terms: doc.terms || '',
       };
 
       pdfBuffer = await generateInvoicePDF(invoiceData, docType, null);

@@ -203,22 +203,41 @@ const Attendance = () => {
             </div>
           </div>
 
-          <div className="w-full lg:w-96 bg-background/50 border border-border/50 p-6 rounded-2xl">
+          <div className="w-full lg:w-96 bg-background/60 border border-border/60 p-5 sm:p-6 rounded-2xl">
             {isPunchedIn ? (
               <div className="text-center space-y-4">
                 <div>
-                  <p className="text-xs text-emerald-400 font-medium mb-1 animate-pulse">● Active Session</p>
-                  <div className="text-4xl font-mono font-bold text-white">{elapsedTime}</div>
+                  <p className="text-xs text-emerald-400 font-semibold uppercase tracking-wider mb-1.5 animate-pulse">
+                    ● Active Work Session
+                  </p>
+                  <div className="text-4xl sm:text-5xl font-mono font-extrabold text-white tracking-tight">
+                    {elapsedTime}
+                  </div>
                 </div>
-                <button onClick={() => handlePunch('out')} disabled={actionLoading} className="w-full py-3 bg-red-600 hover:bg-red-500 text-white font-bold rounded-xl flex justify-center items-center gap-2">
-                  {actionLoading ? <Loader2 className="animate-spin" /> : <><LogOut size={18} /> Punch Out (Take Break)</>}
+                <button
+                  onClick={() => handlePunch('out')}
+                  disabled={actionLoading}
+                  className="w-full py-4 px-5 bg-red-600 hover:bg-red-500 active:scale-[0.99] text-white text-base font-extrabold rounded-2xl shadow-lg shadow-red-600/25 flex justify-center items-center gap-2.5 transition-all cursor-pointer"
+                >
+                  {actionLoading ? <Loader2 className="animate-spin" size={20} /> : <><LogOut size={20} /> Punch Out (Take Break)</>}
                 </button>
               </div>
             ) : (
               <div className="text-center space-y-4">
-                <p className="text-sm text-gray-400">Currently Punched Out</p>
-                <button onClick={() => handlePunch('in')} disabled={actionLoading} className="w-full py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl flex justify-center items-center gap-2">
-                  {actionLoading ? <Loader2 className="animate-spin" /> : <><LogIn size={18} /> Punch In (Resume)</>}
+                <div>
+                  <p className="text-xs text-gray-400 font-medium uppercase tracking-wider mb-1">
+                    Currently Punched Out
+                  </p>
+                  <div className="text-3xl sm:text-4xl font-mono font-bold text-gray-500">
+                    {elapsedTime}
+                  </div>
+                </div>
+                <button
+                  onClick={() => handlePunch('in')}
+                  disabled={actionLoading}
+                  className="w-full py-4 px-5 bg-emerald-600 hover:bg-emerald-500 active:scale-[0.99] text-white text-base font-extrabold rounded-2xl shadow-lg shadow-emerald-600/25 flex justify-center items-center gap-2.5 transition-all cursor-pointer"
+                >
+                  {actionLoading ? <Loader2 className="animate-spin" size={20} /> : <><LogIn size={20} /> Punch In</>}
                 </button>
               </div>
             )}
@@ -251,7 +270,35 @@ const Attendance = () => {
             <CalendarPlus className="text-primary" />
             <h2 className="text-lg font-bold text-white">Submitted Leave Requests</h2>
           </div>
-          <div className="overflow-x-auto">
+          {/* Mobile Cards (< md) */}
+          <div className="md:hidden divide-y divide-border">
+            {myLeaves.map((lv) => (
+              <div key={lv._id} className="p-4 space-y-2">
+                <div className="flex items-start justify-between gap-2">
+                  <span className="text-xs font-semibold text-white">
+                    {new Date(lv.fromDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                    {' - '}
+                    {new Date(lv.toDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                  </span>
+                  <span
+                    className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border shrink-0 ${
+                      lv.status === 'Approved'
+                        ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                        : lv.status === 'Rejected'
+                        ? 'bg-red-500/10 text-red-400 border-red-500/20'
+                        : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                    }`}
+                  >
+                    {lv.status}
+                  </span>
+                </div>
+                <p className="text-xs text-gray-300 leading-relaxed">{lv.reason}</p>
+              </div>
+            ))}
+          </div>
+
+          {/* Desktop Table (>= md) */}
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left text-sm min-w-[480px]">
               <thead className="bg-background text-gray-400 text-xs uppercase border-b border-border">
                 <tr>
@@ -290,13 +337,39 @@ const Attendance = () => {
         </div>
       )}
 
-      {/* History Table */}
+      {/* History Table / Mobile Cards */}
       <div className="bg-surface border border-border rounded-2xl shadow-xl overflow-hidden">
         <div className="p-5 border-b border-border flex items-center gap-2">
           <History className="text-primary" />
           <h2 className="text-lg font-bold text-white">Attendance History</h2>
         </div>
-        <div className="overflow-x-auto">
+
+        {/* Mobile Cards (< md) */}
+        <div className="md:hidden divide-y divide-border">
+          {history.length === 0 ? (
+            <div className="p-6 text-center text-sm text-gray-500">No attendance history found.</div>
+          ) : (
+            history.map((record) => (
+              <div key={record._id} className="p-4 flex items-center justify-between gap-3">
+                <div className="space-y-1 min-w-0">
+                  <p className="text-sm font-semibold text-white">{record.date}</p>
+                  <p className="text-xs text-gray-400">{record.sessions?.length || 0} sessions</p>
+                </div>
+                <div className="text-right space-y-1 shrink-0">
+                  <p className="font-mono text-primary font-bold text-sm">
+                    {Math.floor((record.totalMinutes || 0) / 60)}h {(record.totalMinutes || 0) % 60}m
+                  </p>
+                  <span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                    Present
+                  </span>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        {/* Desktop Table (>= md) */}
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left text-sm min-w-[480px]">
             <thead className="bg-background text-gray-400 text-xs uppercase border-b border-border">
               <tr>
@@ -322,8 +395,8 @@ const Attendance = () => {
 
       {/* Leave Modal */}
       {isLeaveModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
-          <div className="bg-surface border border-border w-full max-w-lg rounded-2xl p-6">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm p-0 sm:p-4">
+          <div className="bg-surface border border-border w-full max-w-lg rounded-t-2xl sm:rounded-2xl max-h-[90vh] overflow-y-auto p-6 pb-safe">
             <div className="flex justify-between items-center mb-6">
               <h2 className="text-xl font-bold text-white flex items-center gap-2"><CalendarPlus size={20} className="text-primary" /> Apply for Leave</h2>
               <button onClick={() => setIsLeaveModalOpen(false)} className="text-gray-400 hover:text-white"><X size={20} /></button>

@@ -7,6 +7,20 @@ const projectSchema = new mongoose.Schema(
       required: [true, 'Please provide a project name'],
       trim: true,
     },
+    projectType: {
+      type: String,
+      enum: [
+        'Web Development',
+        'Event Management',
+        'Photography',
+        'Videography',
+        'Video Editing',
+        'Photoshop / Graphic Design',
+        'Stage & Lighting',
+        'Other',
+      ],
+      default: 'Other',
+    },
     client: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Client',
@@ -14,8 +28,12 @@ const projectSchema = new mongoose.Schema(
     },
     stage: {
       type: String,
-      enum: ['Development', 'Testing', 'Deployment', 'Completed', 'Cancelled'],
+      enum: ['Planning', 'Development', 'Testing', 'Deployment', 'Completed', 'Cancelled'],
       default: 'Development',
+    },
+    autoCreated: {
+      type: Boolean,
+      default: false,
     },
     assignedTeam: [
       {

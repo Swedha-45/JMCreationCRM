@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const User = require('../models/User');
 const { protect, authorize } = require('../middleware/authMiddleware');
-const { inviteUser, deleteUser } = require('../controllers/userController');
+const { inviteUser, getUserProfile, deleteUser, resetUserPassword } = require('../controllers/userController');
 const { updateProfile, changePassword } = require('../controllers/authController');
 
 
@@ -44,6 +44,8 @@ router.post('/invite', protect, authorize('director'), inviteUser);
 // ... existing routes ...
 router.put('/profile', protect, updateProfile);
 router.put('/change-password', protect, changePassword);
+router.put('/:id/reset-password', protect, authorize('director'), resetUserPassword);
+router.get('/:id', protect, authorize('director'), getUserProfile);
 router.delete('/:id', protect, authorize('director'), deleteUser);
 
 module.exports = router;

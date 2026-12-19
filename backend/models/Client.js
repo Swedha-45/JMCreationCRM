@@ -58,6 +58,13 @@ const clientSchema = new mongoose.Schema({
     cancelledBy: { type: String, default: '', trim: true }
   }],
 
+  // Client Soft-Delete / Freeze Status
+  status: {
+    type: String,
+    enum: ['Active', 'Cancelled'],
+    default: 'Active',
+  },
+
   // Client-level order cancellation notes for future reference
   orderStatus: {
     type: String,

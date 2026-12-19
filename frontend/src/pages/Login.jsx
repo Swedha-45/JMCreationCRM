@@ -25,6 +25,7 @@ const Login = () => {
 
     if (result.success) {
       if (result.role === 'director') navigate('/overview');
+      else if (result.role === 'accountant') navigate('/accounts');
       else if (result.role === 'client') navigate('/my-portal');
       else if (result.role === 'intern') navigate('/projects');
       else navigate('/overview');

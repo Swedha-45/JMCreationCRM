@@ -28,10 +28,25 @@ import api from '../../api/axios';
 import { useAuth } from '../../context/AuthContext';
 import { LIQUID_EASE } from '../../utils/motion';
 
-const STAGES = ['Development', 'Testing', 'Deployment', 'Completed', 'Cancelled'];
-const STEPPER_STAGES = ['Development', 'Testing', 'Deployment', 'Completed'];
+const STAGES = ['Planning', 'Development', 'Testing', 'Deployment', 'Completed', 'Cancelled'];
+const STEPPER_STAGES = ['Planning', 'Development', 'Testing', 'Deployment', 'Completed'];
+
+const PROJECT_TYPE_OPTIONS = [
+  'Web Development',
+  'Event Management',
+  'Photography',
+  'Videography',
+  'Video Editing',
+  'Photoshop / Graphic Design',
+  'Stage & Lighting',
+  'Other',
+];
 
 const STAGE_META = {
+  Planning: {
+    icon: Layers,
+    badge: 'bg-sky-500/15 text-sky-400 border-sky-500/30',
+  },
   Development: {
     icon: Code2,
     badge: 'bg-blue-500/15 text-blue-400 border-blue-500/30',
@@ -86,6 +101,7 @@ const toDateInputValue = (value) => {
 
 const EMPTY_FORM = {
   projectName: '',
+  projectType: 'Other',
   client: '',
   stage: 'Development',
   assignedTeam: [],
@@ -194,6 +210,7 @@ const ProjectTracking = () => {
     setEditingProject(project);
     setForm({
       projectName: project.projectName || '',
+      projectType: project.projectType || 'Other',
       client: project.client?._id || project.client || '',
       stage: project.stage || 'Development',
       assignedTeam: (project.assignedTeam || []).map((m) => m._id || m),
@@ -337,6 +354,7 @@ const ProjectTracking = () => {
     try {
       const payload = {
         projectName: form.projectName.trim(),
+        projectType: form.projectType || 'Other',
         client: form.client,
         stage: form.stage,
         assignedTeam: form.assignedTeam,
@@ -551,6 +569,16 @@ const ProjectTracking = () => {
                         >
                           {clientDivision}
                         </span>
+                        {project.projectType && (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-background border border-border text-gray-300">
+                            {project.projectType}
+                          </span>
+                        )}
+                        {project.autoCreated && (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-primary/15 text-primary border border-primary/30">
+                            Auto-Created
+                          </span>
+                        )}
                       </div>
                     </div>
 
@@ -851,6 +879,26 @@ const ProjectTracking = () => {
                       placeholder="e.g. Corporate Event Microsite & CRM Integration"
                       className="w-full px-4 py-2.5 bg-background border border-border rounded-xl text-sm text-white placeholder-gray-500 focus:border-primary"
                     />
+                  </div>
+
+                  {/* Project Type */}
+                  <div>
+                    <label className="block text-xs font-medium text-gray-300 mb-1.5">
+                      Project Type
+                    </label>
+                    <select
+                      value={form.projectType}
+                      onChange={(e) =>
+                        setForm((prev) => ({ ...prev, projectType: e.target.value }))
+                      }
+                      className="w-full px-4 py-2.5 bg-background border border-border rounded-xl text-sm text-white focus:border-primary"
+                    >
+                      {PROJECT_TYPE_OPTIONS.map((pt) => (
+                        <option key={pt} value={pt}>
+                          {pt}
+                        </option>
+                      ))}
+                    </select>
                   </div>
 
                   {/* Client Select */}

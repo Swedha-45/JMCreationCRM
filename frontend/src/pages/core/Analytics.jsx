@@ -51,8 +51,10 @@ const Analytics = () => {
         api.get('/projects').catch(() => ({ data: { data: [] } })),
       ]);
 
-      const clientsList =
+      const rawClientsList =
         clientsRes.data?.data || (Array.isArray(clientsRes.data) ? clientsRes.data : []);
+      // Ensure frozen/cancelled clients never skew revenue or pending calculations
+      const clientsList = rawClientsList.filter((c) => c.status !== 'Cancelled');
       const tasksList =
         tasksRes.data?.data || (Array.isArray(tasksRes.data) ? tasksRes.data : []);
       const projectsList =

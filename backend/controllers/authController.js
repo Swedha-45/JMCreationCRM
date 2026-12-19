@@ -134,6 +134,7 @@ exports.changePassword = async (req, res) => {
 
     const salt = await bcrypt.genSalt(10);
     user.password = await bcrypt.hash(newPassword, salt);
+    user.tempPasswordPlain = null;
     await user.save();
 
     res.status(200).json({ success: true, message: 'Password updated successfully' });

@@ -1,0 +1,24 @@
+{
+  "name": "JM Creations CRM",
+  "short_name": "JM CRM",
+  "description": "Agency Operations, Client Portal, Payroll & Finance CRM for JM Creations & Jina Groups",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0B0F19",
+  "theme_color": "#0B0F19",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/jm-logo.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/jm-logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
